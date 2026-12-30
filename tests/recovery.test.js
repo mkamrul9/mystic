@@ -4,7 +4,7 @@ import { createHash } from 'node:crypto';
 import 'fake-indexeddb/auto';
 import { unzipSync } from 'fflate';
 import DBManager from '../src/DB/DBManager.js';
-import TransferManager from '../src/utils/TransferManager.js';
+import TransferManager, { SEND_WINDOW } from '../src/utils/TransferManager.js';
 import { CHUNK_SIZE } from '../src/helpers/FileChunker.js';
 import { backupStream, restoreBackup } from '../src/utils/LocalBackup.js';
 import { createZipStream, createZip } from '../src/utils/ZipDownload.js';
@@ -16,10 +16,12 @@ async function database(t, name = crypto.randomUUID()) { const db = new DBManage
 function paired(t, a, b, options = {}) {
     const errors = [], changes = [], metas = [], packets = [];
     const left = { remoteDeviceId: 'receiver' }, right = { remoteDeviceId: 'sender' };
-    let queue = Promise.resolve();
-    left.sendControl = message => { metas.push(message); queue = queue.then(() => right.onControl(message)); };
+    let queue = Promise.resolve(), delivered = 0;
+    // cutAfter loses everything after that many chunks, as a dropped connection does.
+    const cut = () => delivered >= options.cutAfter;
+    left.sendControl = message => { metas.push(message); queue = queue.then(() => cut() || right.onControl(message)); };
     right.sendControl = message => { queueMicrotask(() => left.onControl(message)); };
-    left.dataChannel = Object.assign(new EventTarget(), { readyState: 'open', bufferedAmount: 0, send(packet) { packets.push(packet); queue = queue.then(async () => { await right.onPacket(packet); await options.afterPacket?.(packets.length); }); } });
+    left.dataChannel = Object.assign(new EventTarget(), { readyState: 'open', bufferedAmount: 0, send(packet) { packets.push(packet); queue = queue.then(async () => { if (cut()) return; await right.onPacket(packet); await options.afterPacket?.(++delivered); }); } });
     right.dataChannel = Object.assign(new EventTarget(), { readyState: 'open', bufferedAmount: 0 });
     const sender = new TransferManager(left, a, { onProgress: (id, patch) => changes.push({ id, ...patch }), onError: error => errors.push(error) });
     const receiver = new TransferManager(right, b, { onError: error => errors.push(error) });
@@ -30,7 +32,7 @@ function paired(t, a, b, options = {}) {
 test('resume survives closing storage and transfers only the missing suffix, with full SHA-256 verification', async t => {
     const a = await database(t), b = await database(t);
     const bytes = Uint8Array.from({ length: CHUNK_SIZE * 40 + 37 }, (_, i) => (i * 7) % 251), file = namedFile(new File([bytes], 'work.bin'), 'Project/work.bin');
-    let pair = paired(t, a, b, { afterPacket: async count => { if (count === 16) pair.sender.cancel(pair.changes[0].id); } });
+    let pair = paired(t, a, b, { cutAfter: 16, afterPacket: async count => { if (count === 16) pair.sender.cancel(pair.changes[0].id); } });
     await pair.sender.sendFiles([file]); await pair.drain();
     const saved = (await b.getAllMetadata())[0]; assert.equal(saved.nextChunk, 16); assert.equal(saved.complete, false);
     pair.sender.close(); pair.receiver.close(); a.close(); b.close();
@@ -44,9 +46,38 @@ test('resume survives closing storage and transfers only the missing suffix, wit
     assert.equal(duplicate.packets.length, 0); assert.equal(duplicate.changes.at(-1).status, 'complete');
 });
 
+test('cancelling with chunks still on the way keeps what was saved and sends only the rest', async t => {
+    const a = await database(t), b = await database(t), total = SEND_WINDOW + 30;
+    const bytes = Uint8Array.from({ length: CHUNK_SIZE * total }, (_, i) => (i * 11) % 249), file = new File([bytes], 'busy.bin');
+    let pair = paired(t, a, b, { afterPacket: async count => { if (count === 20) pair.sender.cancel(pair.changes[0].id); } });
+    await pair.sender.sendFiles([file]); await pair.drain();
+    const saved = (await b.getAllMetadata())[0]; assert.equal(saved.complete, false);
+    assert.ok(saved.nextChunk >= 20 && saved.nextChunk < total, `${saved.nextChunk} saved`); assert.equal(await b.getSavedChunkCount(saved.fileId), saved.nextChunk);
+    pair = paired(t, a, b); await pair.sender.sendFiles([file]); await pair.drain();
+    assert.equal(pair.packets.length, total - saved.nextChunk); assert.equal(pair.changes.at(-1).status, 'complete'); assert.equal(pair.changes.at(-1).sha256, hash(bytes));
+});
+
+test('the sender keeps going while confirmations return, and never has more than its limit unconfirmed', async t => {
+    const db = await database(t), sent = [], changes = [], total = SEND_WINDOW * 6 + 8;
+    const rtc = { remoteDeviceId: 'r', dataChannel: Object.assign(new EventTarget(), { readyState: 'open', bufferedAmount: 0, send: packet => sent.push(unpackEncryptedChunk(packet).chunkIndex) }) };
+    let id, end; rtc.sendControl = message => { if (message.type === 'FILE_META') { id = message.fileId; queueMicrotask(() => manager.control({ type: 'FILE_READY', fileId: id, nextChunk: 0 })); } if (message.type === 'FILE_END') { end = message; queueMicrotask(() => manager.control({ type: 'FILE_COMPLETE', fileId: id, sha256: message.sha256 })); } };
+    const manager = new TransferManager(rtc, db, { onProgress: (_, patch) => changes.push(patch) }); t.after(() => manager.close());
+    const reaches = async count => { for (let i = 0; i < 400 && sent.length < count; i++) await new Promise(resolve => setTimeout(resolve, 5)); await new Promise(resolve => setTimeout(resolve, 40)); assert.equal(sent.length, count); };
+    const result = manager.sendFiles([new File([new Uint8Array(CHUNK_SIZE * total)], 'long.bin')]);
+    await reaches(SEND_WINDOW);
+    // Confirmations that skip ahead, repeat, or name a chunk that was never sent change nothing.
+    for (const chunkIndex of [5, SEND_WINDOW, total - 1, -1, '0', undefined]) manager.control({ type: 'CHUNK_ACK', fileId: id, chunkIndex });
+    await reaches(SEND_WINDOW);
+    manager.control({ type: 'CHUNK_ACK', fileId: id, chunkIndex: 0 }); manager.control({ type: 'CHUNK_ACK', fileId: id, chunkIndex: 0 });
+    await reaches(SEND_WINDOW + 1); assert.equal(end, undefined);
+    for (let chunkIndex = 1; chunkIndex < total; chunkIndex++) { while (sent.length <= chunkIndex) await new Promise(resolve => setTimeout(resolve, 1)); assert.equal(end, undefined, 'The file ends only after every chunk is confirmed'); manager.control({ type: 'CHUNK_ACK', fileId: id, chunkIndex }); }
+    await result; assert.equal(changes.at(-1).status, 'complete'); assert.deepEqual(sent, Array.from({ length: total }, (_, index) => index));
+    const steps = changes.filter(change => change.bytes).map(change => change.bytes); assert.ok(steps.length >= 6 && steps.every((value, index) => !index || value > steps[index - 1]), 'Progress only moves forward');
+});
+
 test('changed content hidden from sample lookup cannot reuse an incompatible saved prefix', async t => {
     const a = await database(t), b = await database(t), bytes = new Uint8Array(CHUNK_SIZE * 40).fill(3);
-    let pair = paired(t, a, b, { afterPacket: async count => { if (count === 16) pair.sender.cancel(pair.changes[0].id); } });
+    let pair = paired(t, a, b, { cutAfter: 16, afterPacket: async count => { if (count === 16) pair.sender.cancel(pair.changes[0].id); } });
     await pair.sender.sendFiles([new File([bytes], 'x.bin')]); await pair.drain(); pair.sender.close(); pair.receiver.close();
     bytes[CHUNK_SIZE * 4] = 6;
     pair = paired(t, a, b); await pair.sender.sendFiles([new File([bytes], 'x.bin')]); await pair.drain();

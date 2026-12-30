@@ -7,10 +7,13 @@ import FileStreamer from './FileStreamer.js';
 import FileReceiver from './FileReceiver.js';
 import { fileIdentity } from './FileIdentity.js';
 import { digest, utf8, hex } from './LocalCrypto.js';
+// How many chunks may be unconfirmed at once: just under 1 MB. Each confirmation lets the next chunk go.
+// Larger limits overflow the network queue on some computers, and WebRTC recovers from that very slowly.
+export const SEND_WINDOW = 16;
 export default class TransferManager {
     constructor(rtc, db, options = {}) {
         this.worker = new WorkerManager(); this.rtc = rtc; this.db = db; this.options = options;
-        this.receivers = new Map(); this.pendingReceives = new Map(); this.queued = new Map(); this.failures = new Map(); this.senders = new Map(); this.wireJobs = new Map(); this.waiters = new Map(); this.held = new Map();
+        this.receivers = new Map(); this.pendingReceives = new Map(); this.queued = new Map(); this.failures = new Map(); this.senders = new Map(); this.wireJobs = new Map(); this.waiters = new Map(); this.windows = new Map(); this.held = new Map();
         rtc.onControl = message => this.control(message); rtc.onPacket = packet => this.packet(packet); this.queue = Promise.resolve();
     }
     wait(key, signal, timeout = 30000) {
@@ -23,6 +26,14 @@ export default class TransferManager {
         promise.catch(() => {}); return promise;
     }
     resolve(key, value) { this.waiters.get(key)?.(null, value); }
+    // Chunks are saved in order, so only the next expected confirmation counts.
+    confirm(id, index) {
+        const window = this.windows.get(id);
+        if (!window || index !== window.confirmed || index >= window.sent) return;
+        window.confirmed++; window.report(); this.resolve(`${id}:window`);
+    }
+    // The time limit restarts with each confirmation, so a slow connection is not mistaken for a lost one.
+    async confirmed(id, count, signal) { while (this.windows.get(id)?.confirmed < count) await this.wait(`${id}:window`, signal); }
     sendFiles(files) {
         if (this.closed) return Promise.reject(new Error('Reconnect to a device before sending.'));
         const jobs = files.map(file => {
@@ -62,18 +73,20 @@ export default class TransferManager {
             if (prefixBytes && prefixHash !== response.prefixHash) throw new Error('The saved prefix belongs to a different version. Delete the incomplete received copy and send again.');
             this.options.onProgress?.(jobId, { progress: file.size ? Math.round(prefixBytes / file.size * 100) : 0, bytes: prefixBytes, resumedBytes: prefixBytes, phase: prefixBytes ? 'Resuming saved data' : '' });
             const started = performance.now(); const manager = this;
+            const window = { confirmed: nextChunk, sent: nextChunk, report: () => {
+                if ((window.confirmed - nextChunk) % 16) return;
+                const bytes = Math.min(window.confirmed * CHUNK_SIZE, file.size);
+                this.options.onProgress?.(jobId, { progress: Math.round(bytes / file.size * 100), speed: (bytes - prefixBytes) * 1000 / Math.max(1, performance.now() - started), bytes });
+            } };
+            this.windows.set(wireId, window);
             async function* packets() {
-                let index = nextChunk, bytes = prefixBytes, batch = [];
                 for await (const { buffer } of createChunkGenerator(file, { startChunk: nextChunk })) {
                     if (signal.aborted) throw new Error('Transfer paused.');
-                    const byteLength = buffer.byteLength, packet = await manager.worker.encrypt(outgoing.cryptoKey, buffer, wireId, index);
-                    batch.push(manager.wait(`${wireId}:chunk:${index}`, signal)); yield packet; index++; bytes += byteLength;
-                    if (batch.length === 16) {
-                        await Promise.all(batch); batch = [];
-                        manager.options.onProgress?.(jobId, { progress: Math.round(bytes / file.size * 100), speed: (bytes - prefixBytes) * 1000 / Math.max(1, performance.now() - started), bytes });
-                    }
+                    const packet = await manager.worker.encrypt(outgoing.cryptoKey, buffer, wireId, window.sent);
+                    await manager.confirmed(wireId, window.sent + 1 - SEND_WINDOW, signal);
+                    window.sent++; yield packet;
                 }
-                await Promise.all(batch);
+                await manager.confirmed(wireId, window.sent, signal);
             }
             await new FileStreamer(this.rtc.dataChannel).stream(packets(), signal);
             const hash = await this.worker.finishHash(wireId), complete = this.wait(`${wireId}:complete`, signal);
@@ -91,7 +104,7 @@ export default class TransferManager {
             // One refusal covers the whole selection; do not ask again for every file.
             if (failure?.code === 'DECLINED') { for (const id of this.queued.keys()) this.options.onProgress?.(id, { status: 'failed', error: failure.message, speed: 0 }); this.queued.clear(); }
         } finally {
-            controller.abort(); this.senders.delete(jobId); this.wireJobs.delete(wireId); this.failures.delete(jobId);
+            controller.abort(); this.senders.delete(jobId); this.wireJobs.delete(wireId); this.windows.delete(wireId); this.failures.delete(jobId);
             if (!this.closed) await this.worker.clearHash(wireId).catch(() => {});
         }
     }
@@ -117,7 +130,7 @@ export default class TransferManager {
         if (message.type === 'FILE_META' && !accepted && this.options.mustAsk?.()) return this.hold(id, message);
         if (message.type === 'FILE_WAITING') { if (this.wireJobs.has(id)) this.options.onProgress?.(this.wireJobs.get(id), { phase: 'Waiting for the other device to accept...' }); return; }
         if (message.type === 'FILE_READY') return this.resolve(`${id}:ready`, message);
-        if (message.type === 'CHUNK_ACK') return this.resolve(`${id}:chunk:${message.chunkIndex}`, message);
+        if (message.type === 'CHUNK_ACK') return this.confirm(id, message.chunkIndex);
         if (message.type === 'FILE_COMPLETE') return this.resolve(`${id}:complete`, message);
         if (message.type === 'FILE_CANCEL') { this.cancel(this.wireJobs.get(id) ?? id, false); return; }
         if (message.type === 'FILE_ERROR') {

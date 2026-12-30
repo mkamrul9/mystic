@@ -35,6 +35,8 @@ flowchart LR
 
 Keep wire order through async key imports and storage writes. Never acknowledge a chunk before its committed resume position is durable. A resume hint is only a lookup aid: the full saved prefix and full completed file must be compared cryptographically.
 
+The sender keeps at most 16 chunks (just under 1 MB) unconfirmed and sends the next one as each confirmation arrives. Do not raise `SEND_WINDOW` without testing over a delayed connection: at 32 and 64 chunks, some test transfers slowed to a crawl. At 64 that was traced to Chrome overflowing the computer's network queue.
+
 File identifiers and peer identifiers serve different purposes. A new UI job can reuse an old wire file identifier for resume. User-visible progress and cancellation must map back to the correct job and peer.
 
 When receive approval is on, a file offer is held outside the message queue so acknowledgements keep flowing. Nothing is written, and no `FILE_READY` is sent, until this device accepts. Acceptance is a local decision and is never read from the sender's message. A decline ends the sender's whole selection. The sender learns that it is waiting from `FILE_WAITING`; older clients ignore that message.
