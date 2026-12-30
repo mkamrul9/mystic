@@ -23,7 +23,12 @@
 - **Durable resume.** Reconnect the same devices and reselect the original files. Mystic checks the saved prefix and sends the missing part. An unchanged file already saved on the receiver is verified without sending its payload again.
 - **Verified delivery.** Completed files have matching full-file SHA-256 checksums. Exports are checked again; receipts record the result. Checksums verify bytes, not sender identity.
 - **An encrypted local library.** On supported desktop browsers, receive directly into a folder you choose, outside browser-managed storage. Reopen that folder with its passphrase after clearing website data.
-- **Private group rooms.** Up to six devices by default. Choose who receives your files; new arrivals stay unselected. Share room invites through your device, a messenger, email, or a copied code.
+- **Private group rooms.** Up to six devices by default. Choose who receives your files; new arrivals stay unselected. Share room invites as a QR code, through your device, a messenger, email, or a copied code.
+- **Control over what arrives.** Optionally approve each device before it can save files to yours, and compare a security code to check that nobody is intercepting the connection.
+- **Preview before saving.** Open received pictures, video, sound, text and code inside Mystic. PDF and Office files need a download.
+- **Clear progress.** Total progress, speed and time left for the whole selection, with one button to cancel or resume everything.
+- **Quick ways to add files.** Drop files anywhere on the page, paste a copied picture, or use the share menu of an installed Android app.
+- **Private alerts.** Optional background alerts when something arrives, without names or contents.
 - **Large streaming downloads.** Native disk writers and browser-owned download streams avoid loading the whole file into memory on supported browsers.
 - **Room messaging.** A dedicated page for notes and links, multiline text, delivery receipts, unread counts, search, local export, and clearing. Messages use a separate peer channel alongside files.
 - **Installable PWA.** Add Mystic to your home screen or desktop. Reopen saved files, local room history, and help offline. Transfers and live chat still need both devices connected.
@@ -74,7 +79,7 @@ For durable local storage, choose **Settings > Choose local folder** before rece
 
 File contents, file names, messages, and AES keys travel over peer WebRTC channels. Mystic's Node server serves the application and relays connection handshakes. It has **no file-storage endpoint, accounts, or cloud backup**. A configured TURN relay forwards encrypted packets when a direct connection fails.
 
-The signaling service is trusted for peer negotiation; Mystic does not independently authenticate peer identities. Share invites with people you trust. Without optional passphrase protection, people using the same browser profile can open browser-saved copies. Chat and transfer history are separate from file protection.
+The signaling service is trusted for peer negotiation; Mystic does not independently authenticate peer identities. Comparing the security code beside a connected device can reveal an intercepted connection; it cannot protect you from a compromised website. Share invites with people you trust. Without optional passphrase protection, people using the same browser profile can open browser-saved copies. Chat and transfer history are separate from file protection.
 
 Read the [privacy and security model](docs/security-model.md) and [vulnerability reporting policy](SECURITY.md).
 
@@ -119,7 +124,7 @@ npx playwright install chromium
 npm run verify
 ```
 
-Verification includes protocol/storage tests, two-device sharing, encrypted backup recovery, local-folder recovery, four-device rooms, 750-file staging, a real 280 MiB transfer and streaming exports, and six responsive layouts. These are automated tests, not a claim of physical iOS/Android or hosted production-capacity testing. `npm run test:load` measures local signaling only.
+Verification includes protocol/storage tests, two-device sharing, encrypted backup recovery, local-folder recovery, four-device rooms, 750-file staging, a real 280 MiB transfer and streaming exports, six responsive layouts, and QR, approval, preview and sharing flows. These are automated tests, not a claim of physical iOS/Android or hosted production-capacity testing. `npm run test:load` measures local signaling only.
 
 Browser artifacts stay in ignored `test-results/`. Run `npm run docs:screenshots` to regenerate the sample screenshots. After changing any `src/` files, run `npm run build:pwa` and commit the generated cache manifest. CI checks that it matches. After changing the hash dependency, run `npm run build:crypto` and commit the generated bundle and license.
 

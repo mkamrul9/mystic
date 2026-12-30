@@ -21,12 +21,20 @@ The last route is a compatibility fallback, not an unlimited-size claim. If an o
 
 Folder-handle and drag-and-drop entry APIs preserve empty directories. A plain `webkitdirectory` input may omit them. **New empty folder** adds an explicit marker.
 
+## Optional features
+
+- **QR invites** work wherever the page does. Joining uses the other device's own camera app; Mystic never asks for camera access.
+- **Previews** depend on the formats a browser can play. Unsupported files show a message and can still be downloaded.
+- **Background alerts** need notification support and permission. iPhone and iPad offer them only to an installed web app.
+- **Share menu** intake needs an installed app in a browser with Web Share Target, such as Chrome on Android. Firefox and Safari do not provide it.
+- **Paste** accepts files and images that the browser exposes from the clipboard.
+
 ## Keeping transfers running
 
 The page must stay open on both devices. A browser may suspend a background tab, particularly on a phone or in low-power mode. Screen wake lock is requested during activity where available, and committed data can be resumed; neither feature overrides the operating system. Installing the web app does not create a background file-transfer service.
 
 ## Tested evidence
 
-CI runs Chrome on Ubuntu. Local acceptance checks use Playwright Chromium and cover six viewports, touch-style layouts, reduced keyboard space, focus behavior, two-device transfers, four-device rooms and local-folder APIs.
+CI runs Chrome on Ubuntu. Local acceptance checks use Playwright Chromium and cover six viewports, touch-style layouts, reduced keyboard space, focus behavior, two-device transfers, four-device rooms, local-folder APIs, and the optional features above. The share menu is tested by posting files the way a phone does, not from a phone's real share menu.
 
 These checks do not claim physical iOS/Android, Firefox or Safari certification. Contributions with reproducible test reports are welcome. Record browser/OS versions, network type, storage mode, relevant permissions and whether a real disk save succeeded. Use synthetic data and remove private identifiers.

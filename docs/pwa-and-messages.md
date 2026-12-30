@@ -20,11 +20,21 @@ Open **Settings > Install Mystic**. If the browser offers its install dialog, ac
 
 Install on each device separately. Installation support varies by browser and uses the live HTTPS URL, with localhost allowed for development. Automated tests validate the manifest, PNG icon dimensions and guidance, not an operating-system installation on physical iOS or Android devices.
 
-After one successful online visit, the app shell, local history, saved-file tools, help and Pip can reopen offline. New room connections and message delivery need connectivity. Installing a PWA does not make WebRTC run after closing the app or override phone suspension. No push service, offline cloud inbox, background file transfer or server file storage is added.
+After one successful online visit, the app shell, local history, saved-file tools, help and Pip can reopen offline. New room connections and message delivery need connectivity.
+
+## Share menu and alerts
+
+After installing on Android, Mystic appears in the share menu of other apps. Shared files are added to **Send files** and wait there until you press Send. Safari on iPhone and iPad does not offer this to web apps. The browser controls when a newly installed app appears in the menu.
+
+**Settings > Alert me when Mystic is in the background** shows an alert when files or messages arrive, or when a device is waiting for approval. Alerts never include names, file names or message text, because they can appear on a lock screen. They are created on the device, not by a push service, so they stop when Mystic is closed or suspended. iPhone and iPad need the installed app for alerts.
+
+## What installing does not change
+
+Installing a PWA does not make WebRTC run after closing the app or override phone suspension. No push service, offline cloud inbox, background file transfer or server file storage is added.
 
 ## Updates and privacy
 
-The service worker caches only a generated allowlist of public application files. It never caches `/api/config`, connection credentials, signaling, local download streams, messages, or user files. User data stays in IndexedDB or the selected local library, separate from the shell cache. Offline streaming downloads remain local.
+The service worker caches only a generated allowlist of public application files. It never caches `/api/config`, connection credentials, signaling, local download streams, messages, or received files. Files handed over by the share menu are the one exception: they wait in a separate temporary cache on the device, and are deleted as soon as Mystic opens and reads them. User data stays in IndexedDB or the selected local library, separate from the shell cache. Offline streaming downloads remain local.
 
 A new worker waits until old windows close, or the user chooses **Settings > Update Mystic**. Explicit updating confirms a reload and refuses while the current window is transferring, saving, or changing storage. Finish activity in any other Mystic windows before updating. No automatic forced reload interrupts a transfer.
 

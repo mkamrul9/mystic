@@ -43,6 +43,7 @@ Useful scripts:
 - `npm run test:large`: real large transfer and streaming export.
 - `npm run test:messages`: real multi-peer notes, receipts, search, local history and mobile conversation layout.
 - `npm run test:pwa`: offline shell, local downloads, install metadata and waiting-worker updates.
+- `npm run test:features`: QR invites, accept/decline, security codes, previews, whole-page drop and paste, simulated share-menu intake, alerts and progress totals.
 - `npm run test:mobile`: six viewport sizes and reduced keyboard space.
 - `npm run docs:screenshots`: regenerate README screenshots from sample files.
 

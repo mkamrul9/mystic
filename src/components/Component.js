@@ -1,5 +1,7 @@
 import Store from '../store/Store.js';
 
+// Identifies a control across a re-render, so keyboard focus is not lost mid-task.
+const controlKey = node => `${node.tagName} ${[...node.attributes].filter(({ name }) => name === 'id' || name === 'aria-label' || name.startsWith('data-') && name !== 'data-partial').map(({ name, value }) => `${name}=${value}`).join(' ')}`;
 export default class Component {
     constructor(props = {}) {
         this.props = props;
@@ -30,6 +32,7 @@ export default class Component {
         const scrollPositions = [...this.element.querySelectorAll('[data-scroll]')].map(node => ({ name: node.dataset.scroll, top: node.scrollTop }));
         const scroll = this.element.querySelector('.chat-list');
         const atBottom = scroll && scroll.scrollHeight - scroll.scrollTop - scroll.clientHeight < 40;
+        const focused = this.element.contains(document.activeElement) && document.activeElement !== this.element ? controlKey(document.activeElement) : null;
         const newElement = this.createDOM();
         this.element.replaceWith(newElement);
         this.element = newElement;
@@ -43,6 +46,7 @@ export default class Component {
                 if (typeof item.start === 'number') input.setSelectionRange(item.start, item.end);
             }
         }
+        if (focused && !this.element.contains(document.activeElement)) [...this.element.querySelectorAll('button, a[href], input, select, textarea, summary')].find(node => controlKey(node) === focused)?.focus({ preventScroll: true });
         for (const item of scrollPositions) this.element.querySelectorAll('[data-scroll]').forEach(node => { if (node.dataset.scroll === item.name) node.scrollTop = item.top; });
         const nextScroll = this.element.querySelector('.chat-list');
         if (nextScroll) nextScroll.scrollTop = atBottom ? nextScroll.scrollHeight : scroll?.scrollTop || 0;

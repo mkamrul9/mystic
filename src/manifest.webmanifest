@@ -9,6 +9,21 @@
   "background_color": "#17191d",
   "theme_color": "#17191d",
   "lang": "en",
+  "share_target": {
+    "action": "/share-target",
+    "method": "POST",
+    "enctype": "multipart/form-data",
+    "params": {
+      "files": [
+        {
+          "name": "files",
+          "accept": [
+            "*/*"
+          ]
+        }
+      ]
+    }
+  },
   "categories": [
     "utilities",
     "productivity"

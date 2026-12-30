@@ -70,6 +70,13 @@ test('helper proposes only named or selected files and never acts on a negative 
     assert.equal(assistantReply('How do I use a local folder?', context).action.view, 'settings');
     assert.equal(assistantReply('Receive files on my D drive', context).action.view, 'settings');
     assert.equal(assistantReply('Change my folder passphrase', context).action.view, 'settings');
+    assert.equal(assistantReply('Is there a QR code?', context).action.type, 'share');
+    assert.equal(assistantReply('How do I get notifications?', context).action.view, 'settings');
+    assert.equal(assistantReply('Can I decline files I receive?', context).action.view, 'settings');
+    assert.equal(assistantReply('Preview a file before downloading', context).action.view, 'vault');
+    assert.match(assistantReply('Can someone intercept this?', context).text, /shield/);
+    assert.match(assistantReply('Can I paste a screenshot?', context).text, /paste a copied picture/);
+    assert.equal(assistantReply('Where are my received files?', context).action.view, 'vault');
 });
 test('human-readable room codes retain 80 random bits and accept lowercase input', () => {
     const codes = new Set(Array.from({ length: 1000 }, createRoomCode));

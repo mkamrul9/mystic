@@ -31,6 +31,8 @@ test('serves the app, assets, config and health with security headers', async t 
     assert.equal((await (await fetch(app.url + '/healthz')).json()).status, 'ok');
     for (const resource of ['/.env', '/.git/config', '/server.js', '/%2e%2e%5cpackage.json', '/missing.js']) assert.equal((await fetch(app.url + resource)).status, 404, resource);
     assert.equal((await fetch(app.url, { method: 'POST' })).status, 405);
+    const shared = await fetch(`${app.url}/share-target`, { method: 'POST', body: 'private file', redirect: 'manual' });
+    assert.equal(shared.status, 303); assert.equal(shared.headers.get('location'), '/?share=failed');
 });
 test('assigns roles, honors a two-device cap, isolates rooms and cleans up membership', async t => {
     const app = await fixture(t, {maxRoomPeers:2});

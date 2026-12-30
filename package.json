@@ -10,7 +10,7 @@
     "test": "node --test tests/*.test.js",
     "test:e2e": "node tests/browser.e2e.js",
     "test:load": "node scripts/load-test.mjs",
-    "verify": "npm run check && npm test && npm run test:e2e && npm run test:recovery && npm run test:local-folder && npm run test:group && npm run test:large && npm run test:mobile && npm run test:messages && npm run test:pwa",
+    "verify": "npm run check && npm test && npm run test:e2e && npm run test:recovery && npm run test:local-folder && npm run test:group && npm run test:large && npm run test:mobile && npm run test:messages && npm run test:pwa && npm run test:features",
     "test:mobile": "node tests/mobile.e2e.js",
     "build:crypto": "node scripts/build-crypto.mjs",
     "test:recovery": "node tests/recovery.e2e.js",
@@ -21,7 +21,8 @@
     "check:deployment": "node scripts/deployment-check.mjs",
     "build:pwa": "node scripts/build-pwa.mjs",
     "test:messages": "node tests/messages.e2e.js",
-    "test:pwa": "node tests/pwa.e2e.js"
+    "test:pwa": "node tests/pwa.e2e.js",
+    "test:features": "node tests/features.e2e.js"
   },
   "repository": {
     "type": "git",
@@ -44,7 +45,7 @@
   "homepage": "https://mystic-hgyb.onrender.com",
   "dependencies": {
     "@noble/hashes": "^2.4.0",
-    "ws": "^8.22.0"
+    "ws": "^8.23.4"
   },
   "engines": {
     "node": ">=22"
@@ -53,6 +54,7 @@
     "esbuild": "^0.28.2",
     "fake-indexeddb": "^6.2.7",
     "fflate": "^0.8.3",
+    "jsqr": "^1.4.0",
     "playwright": "^1.64.1"
   }
 }

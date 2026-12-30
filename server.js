@@ -26,7 +26,7 @@ export function createApp(options = {}) {
         const headers = {
             'X-Content-Type-Options': 'nosniff', 'Referrer-Policy': 'no-referrer', 'X-Frame-Options': 'DENY',
             'Permissions-Policy': 'camera=(), microphone=(), geolocation=()',
-            'Content-Security-Policy': "default-src 'self'; script-src 'self'; worker-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' blob: data:; connect-src 'self' ws: wss:; frame-ancestors 'none'; base-uri 'none'; form-action 'self'",
+            'Content-Security-Policy': "default-src 'self'; script-src 'self'; worker-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' blob: data:; media-src 'self' blob:; connect-src 'self' ws: wss:; frame-ancestors 'none'; base-uri 'none'; form-action 'self'",
             'Cache-Control': 'no-cache'
         };
         if (req.headers['x-forwarded-proto'] === 'https') headers['Strict-Transport-Security'] = 'max-age=31536000';
@@ -34,6 +34,13 @@ export function createApp(options = {}) {
             res.writeHead(status, { ...headers, 'Content-Type': `${type}; charset=utf-8` });
             res.end(req.method === 'HEAD' ? undefined : body);
         };
+        // The installed app's service worker answers this on the device. If it is missing,
+        // refuse the upload without reading it and send the person back to the app.
+        if (req.method === 'POST' && req.url === '/share-target') {
+            res.writeHead(303, { ...headers, Location: '/?share=failed', Connection: 'close' });
+            res.end();
+            return;
+        }
         if (!['GET', 'HEAD'].includes(req.method)) return respond(405, '{"error":"Method not allowed"}');
         try {
             const url = new URL(req.url, 'http://localhost');

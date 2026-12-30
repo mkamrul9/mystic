@@ -1,4 +1,12 @@
 import { trimTransferHistory } from './utils/TransferState.js';
+import { archiveDropped, isActive, nextRun, transferSummary } from './utils/TransferSummary.js';
+import { PREVIEW_LIMIT } from './utils/Preview.js';
+import { allowAlerts, showAlert } from './utils/Alerts.js';
+import { takeSharedFiles } from './utils/SharedFiles.js';
+import { handleDroppedItems } from './helpers/FileSystemHelper.js';
+import showPreview from './components/ui/PreviewDialog.js';
+import showSecurityCode from './components/ui/SecurityCodeDialog.js';
+import PreferencesPanel from './components/ui/PreferencesPanel.js';
 import { compactOverlay } from './utils/viewport.js';
 import Store from './store/Store.js';
 import DashboardShell from './components/ui/DashboardShell.js';
@@ -38,7 +46,7 @@ import { textDialog } from './utils/dialogs.js';
 import { createRoomCode, normalizeRoomCode } from './utils/RoomCode.js';
 
 const store = new Store({ initialState: {
-    files: [], fileSelection: [], receivedSelection: [], transfers: [], chat: [], peers: [], vault: [],
+    files: [], fileSelection: [], receivedSelection: [], transfers: [], archivedRun: null, chat: [], peers: [], vault: [],
     ui: { ...loadSettings(), view: ({ '/received': 'vault', '/messages': 'messages', '/transfers': 'transfers', '/help': 'help', '/settings': 'settings' })[location.pathname] || 'dashboard', chatOpen: false, chatUnread: 0, offline:!navigator.onLine, assistantOpen: false, connectionStatus: 'idle', dataChannelStatus: 'closed', booting: true, error: '' },
     vaultState: { protected: false, locked: false, busy: false, persistent: false, storageKind: 'browser', folderName: '', needsFolder: false },
     session: { roomId: '', role: 'idle', peers: 0 }
@@ -66,11 +74,11 @@ const save = promise => promise.catch(() => {
 });
 const refreshVault = async () => {
     store.state.vaultState = { ...store.state.vaultState, protected: Boolean(db.protection), locked: db.locked, storageKind: db.storageKind, folderName: db.library?.directory.name || '' };
-    if (db.locked) { store.state.vault = []; store.state.receivedSelection = []; return; }
+    if (db.locked) { document.querySelector('.preview-dialog')?.close(); store.state.vault = []; store.state.receivedSelection = []; return; }
     store.state.vault = (await db.getAllMetadata()).map(({ cryptoKey, ...metadata }) => metadata).sort((a, b) => b.createdAt - a.createdAt);
     store.state.receivedSelection = store.state.receivedSelection.filter(id => store.state.vault.some(file => String(file.fileId) === id));
 };
-const activeTransfers = () => store.state.transfers.some(item => ['queued', 'sending', 'receiving'].includes(item.status));
+const activeTransfers = () => store.state.transfers.some(isActive);
 async function securityAction(action, file) {
     try {
         await ready;
@@ -126,23 +134,58 @@ async function securityAction(action, file) {
 }
 const addTransfer = (transfer, file) => {
     if (file) retryFiles.set(transfer.id, {file, deviceId:transfer.remoteDeviceId});
-    store.state.transfers = trimTransferHistory([...store.state.transfers.filter(item => item.id !== transfer.id), transfer]);
+    const run = store.state.transfers.find(item => item.id === transfer.id)?.run || nextRun(store.state.transfers, transfer.direction);
+    transfer = { ...transfer, run };
+    setTransfers([...store.state.transfers.filter(item => item.id !== transfer.id), transfer]);
     save(historyDb.saveTransfer(transfer));
 };
+function setTransfers(items) {
+    const kept = trimTransferHistory(items);
+    store.state.archivedRun = archiveDropped(items, kept, store.state.archivedRun);
+    store.state.transfers = kept;
+}
+function dropTransfer(id) {
+    retryFiles.delete(id); progressTicks.delete(id);
+    store.state.transfers = store.state.transfers.filter(item => item.id !== id);
+    save(historyDb.deleteTransfer(id));
+}
+const canResume = item => ['failed', 'cancelled', 'interrupted'].includes(item.status) && item.direction === 'send' && retryFiles.has(item.id);
+function resumeTransfers(ids) {
+    for (const id of ids) {
+        const original = retryFiles.get(id);
+        if (!original || !transfers) continue;
+        // The resumed file gets its own entry, so the stopped one is replaced.
+        try { transfers.retry(original.file, original.deviceId).catch(report); dropTransfer(id); }
+        catch (error) { report(error); return; }
+    }
+}
+// Announce a finished handoff once, not once per file.
+let receivedCount = 0, sentCount = 0, settleTimer;
+function settleRun() {
+    clearTimeout(settleTimer);
+    settleTimer = setTimeout(() => {
+        if (activeTransfers()) return settleRun();
+        const received = receivedCount, sent = sentCount; receivedCount = sentCount = 0;
+        const files = count => `${count} file${count === 1 ? '' : 's'}`;
+        if (received) { toast.show(`${files(received)} received. Open Received files to save ${received === 1 ? 'it' : 'them'}.`, 'success'); showAlert('Files received', `${files(received)} ready in Received files.`, 'vault').catch(() => {}); }
+        else if (sent) showAlert('Transfer finished', `${files(sent)} sent and verified.`, 'transfers').catch(() => {});
+    }, 1000);
+}
 const updateTransfer = (id, patch) => {
     const terminal = ['complete', 'failed', 'cancelled', 'interrupted'].includes(patch.status);
     const now = performance.now();
-    if (!patch.status && now - (progressTicks.get(id) || 0) < 200) return;
+    if (!patch.status && patch.phase === undefined && now - (progressTicks.get(id) || 0) < 200) return;
+    if (terminal) patch = { ...patch, endedAt: Date.now() };
     progressTicks.set(id, now);
     let changed;
-    store.state.transfers = trimTransferHistory(store.state.transfers.map(item => item.id === id ? (changed = { ...item, ...patch }) : item));
-    if (changed && terminal) save(historyDb.saveTransfer(changed));
+    setTransfers(store.state.transfers.map(item => item.id === id ? (changed = { ...item, ...patch }) : item));
+    if (changed && terminal) { save(historyDb.saveTransfer(changed)); if (changed.status === 'complete' && changed.direction === 'send') { sentCount++; settleRun(); } }
 };
 const unreadRooms=new Map();
 const addChat = message => {
     store.state.chat = [...store.state.chat.filter(item=>item.id!==message.id).slice(-199), message];
     const saved=save(historyDb.saveChat(message));
-    if(message.origin==='peer' && !((store.state.ui.chatOpen || store.state.ui.view==='messages') && document.visibilityState==='visible')){const room=message.roomId;unreadRooms.set(room,(unreadRooms.get(room)||0)+1);ui({chatUnread:unreadRooms.get(room)});}
+    if(message.origin==='peer' && !((store.state.ui.chatOpen || store.state.ui.view==='messages') && document.visibilityState==='visible')){const room=message.roomId;unreadRooms.set(room,(unreadRooms.get(room)||0)+1);ui({chatUnread:unreadRooms.get(room)});showAlert('New message','You have a new message in your room.','messages').catch(()=>{});}
     return saved;
 };
 function markMessagesRead(){unreadRooms.delete(store.state.session.roomId);ui({chatUnread:0});}
@@ -183,13 +226,21 @@ function writeRoomUrl(room) {
     url.hash = room ? new URLSearchParams({ room }).toString() : '';
     history.replaceState(null, '', url);
 }
+// Sharing from another app reloads the installed app. This tab-only note lets it return to the room.
+function rememberRoom(room) { try { room ? sessionStorage.setItem('mystic_open_room', room) : sessionStorage.removeItem('mystic_open_room'); } catch { /* storage is optional */ } }
+function rememberedRoom() { try { return sessionStorage.getItem('mystic_open_room') || ''; } catch { return ''; } }
 function setupRoom(token) {
     const session = new RoomSession(signal, db, {
         iceServers: config.iceServers, refreshIce: async () => { const response = await fetch('/api/config'); if (!response.ok) throw new Error('Connection settings could not refresh.'); const latest = await response.json(); return latest.iceServers; }, maxFileSize: config.maxFileSize,
         canReceive: () => { if(store.state.vaultState.needsFolder)throw new Error('Reconnect your saved folder in Settings before receiving files.');return !store.state.vaultState.busy; },
         onAdd: addTransfer, onProgress: updateTransfer, onError: report,
         onVaultChange: refreshVault,
-        onReceived: async () => { await refreshVault(); toast.show('File received. Open Received files to save it.', 'success'); },
+        onReceived: async () => { receivedCount++; await refreshVault(); settleRun(); },
+        mustAsk: () => store.state.ui.askFirst,
+        askToReceive: ({ name, file }, signal) => {
+            showAlert('Files are waiting', 'A device wants to send you files. Open Mystic to accept.', 'transfers').catch(() => {});
+            return toast.confirm(`"${name}" wants to send you files, starting with "${file}". If you accept, you will not be asked again until this device disconnects.`, { label: 'Receive files?', yes: 'Accept', no: 'Decline', signal });
+        },
         onPeers: members => {
             if (token !== generation) return;
             const connected = members.filter(peer => peer.connected);
@@ -217,7 +268,7 @@ async function connectRoom(input, automatic = false) {
         token = generation;
         store.state.session = { roomId: room, role: 'idle', peers: 0 };
         ui({chatUnread:unreadRooms.get(room)||0});
-        writeRoomUrl(room);
+        writeRoomUrl(room); rememberRoom(room);
         ui({ connectionStatus: 'connecting', dataChannelStatus: 'connecting', error: '' });
         const channel = new SignalingChannel(serverUrl);
         signal = channel;
@@ -336,7 +387,10 @@ async function libraryAction(mode, action, ids) {
         const selected = entries.filter(entry => ids.includes(entry.id));
         if (action === 'send') return sendSelected(ids);
         if (!selected.length) return;
-        if (action === 'rename') {
+        if (action === 'preview') {
+            const entry = selected[0], id = Number(entry.id);
+            showPreview({ name: entry.path.split('/').at(-1), size: entry.size, source: () => db.fileChunks(id), getBlob: async () => (await db.getFileBlob(id, PREVIEW_LIMIT)).blob, onDownload: () => libraryAction('received', 'download', [entry.id]) });
+        } else if (action === 'rename') {
             const entry = selected[0];
             const name = await textDialog({ title: 'Rename file', label: 'File name', value: entry.path.split('/').at(-1), button: 'Rename', validate: value => {
                 const path = renamedPath(entry.path, value);
@@ -365,15 +419,25 @@ async function libraryAction(mode, action, ids) {
 const shell = new DashboardShell({ store, onView: changeView, onChat: () => {if(store.state.ui.view==='messages'){changeView('dashboard');return;}const chatOpen=!store.state.ui.chatOpen;ui({chatOpen,assistantOpen:false});if(chatOpen)markMessagesRead();}, onTutorial: tutorial });
 shell.mount(document.getElementById('app'));
 function mount(Component, slot, props = {}) { const component = new Component({ store, ...props }); component.mount(document.getElementById(slot)); return component; }
-mount(RoomMembers, 'recipients-slot', { onSelect: recipientIds => { for (const peer of store.state.session.members || []) { if (!peer.deviceId) continue; recipientIds.includes(peer.id) ? recipientDevices.add(peer.deviceId) : recipientDevices.delete(peer.deviceId); } store.state.session = { ...store.state.session, recipientIds }; } });
+mount(RoomMembers, 'recipients-slot', { onVerify: async id => { try { const peer = store.state.session.members?.find(item => item.id === id); if (peer && rtc) showSecurityCode(peer.name, await rtc.securityCode(id)); } catch (error) { report(error); } }, onSelect: recipientIds => { for (const peer of store.state.session.members || []) { if (!peer.deviceId) continue; recipientIds.includes(peer.id) ? recipientDevices.add(peer.deviceId) : recipientDevices.delete(peer.deviceId); } store.state.session = { ...store.state.session, recipientIds }; } });
 const dropZone = mount(DropZone, 'drop-zone-slot', { onFiles: stageIncoming, onError: report, onEmptyFolder: async () => { const name = await textDialog({ title: 'New empty folder', label: 'Folder path', button: 'Add folder', validate: safePath }); if (name !== null) stageIncoming([directoryFile(name)]); } });
 mount(FileTree, 'file-tree-slot', { mode: 'send', onSelect: ids => { store.state.fileSelection = ids; }, onAction: (action, ids) => libraryAction('send', action, ids) });
 mount(FileTree, 'vault-slot', { mode: 'received', onSelect: ids => { store.state.receivedSelection = ids; }, onAction: (action, ids) => libraryAction('received', action, ids) });
 mount(TransferQueue, 'queue-slot', {
+    onQueue: async action => {
+        if (action === 'resume') return resumeTransfers(store.state.transfers.filter(canResume).map(item => item.id));
+        if (action === 'cancel') {
+            if (!await toast.confirm('Stop all files that are still waiting or moving? You can resume the ones you were sending.', { yes: 'Stop all', no: 'Keep going' })) return;
+            store.state.transfers.filter(isActive).forEach(item => transfers?.cancel(item.id)); return;
+        }
+        const active = store.state.transfers.filter(isActive);
+        try { await historyDb.clearTransfers(new Set(active.map(item => item.id))); store.state.archivedRun = null; store.state.transfers = store.state.transfers.filter(isActive); for (const id of retryFiles.keys()) if (!store.state.transfers.some(item => item.id === id)) retryFiles.delete(id); }
+        catch (error) { report(error); }
+    },
     canRetry: id => retryFiles.has(id),
     onAction: (action, id) => {
         if (action === 'cancel') transfers?.cancel(id);
-        else if (action === 'retry') { const original = retryFiles.get(id); if (original && transfers) { try { transfers.retry(original.file, original.deviceId).catch(report); } catch (error) { report(error); } } }
+        else if (action === 'retry') resumeTransfers([id]);
         else if (action === 'receipt') { const item = store.state.transfers.find(entry => entry.id === id); if (item?.verified) downloadBlob(new Blob([JSON.stringify({ app: 'Mystic', version: 1, file: item.relativePath || item.name, bytes: item.size, sha256: item.sha256, verifiedAt: item.completedAt || item.updatedAt, direction: item.direction, resumedBytes: item.resumedBytes || 0, note: 'A matching checksum confirms file bytes. It does not verify who sent the file.' }, null, 2)], {type:'application/json'}), 'Mystic-file-receipt.json'); }
         else libraryAction('received', 'download', [String(id)]);
     }
@@ -389,7 +453,7 @@ mount(SessionControls, 'session-controls-slot', {
     onCreate: createRoom, onJoin: connectRoom, onRetry: () => connectRoom(store.state.session.roomId), onShare: shareRoom,
     onCopy: async () => { try { await navigator.clipboard.writeText(inviteUrl(store.state.session.roomId)); toast.show('Invite link copied.', 'success'); } catch { report(new Error('Copy the invite from Share room.')); } },
     onCopyCode: async () => { try { await navigator.clipboard.writeText(store.state.session.roomId); toast.show('Room code copied.', 'success'); } catch { report(new Error('Select and copy the room code above.')); } },
-    onLeave: () => { updatePeer('offline'); teardown(); store.state.session = { roomId: '', role: 'idle', peers: 0 }; writeRoomUrl(''); ui({ connectionStatus: 'idle', error: '' }); }
+    onLeave: () => { updatePeer('offline'); teardown(); store.state.session = { roomId: '', role: 'idle', peers: 0 }; writeRoomUrl(''); rememberRoom(''); ui({ connectionStatus: 'idle', error: '' }); }
 });
 mount(SessionStatus, 'session-status-slot');
 mount(SessionSummary, 'session-summary-slot', {
@@ -411,6 +475,11 @@ mount(SettingsPanel, 'settings-slot', { onSave: (name, serverUrl) => {
         localStorage.setItem('mystic_username', username); localStorage.setItem('mystic_signalUrl', signalUrl);
         ui({ username, signalUrl }); rtc?.updateProfile(username); toast.show('Settings saved.', 'success');
     } catch (error) { report(error); }
+} });
+mount(PreferencesPanel, 'preferences-slot', { onChange: async (key, enabled, input) => {
+    if (key === 'alerts' && enabled && !await allowAlerts().catch(() => false)) { input.checked = false; toast.show('Alerts are blocked. Allow notifications for Mystic in your browser settings, then try again.', 'info', 8000); return; }
+    try { localStorage.setItem({ askFirst: 'mystic_ask_first', alerts: 'mystic_alerts' }[key], enabled ? 'on' : 'off'); } catch { /* applies to this session */ }
+    ui({ [key]: enabled });
 } });
 mount(StoragePanel, 'storage-slot', { onAction: securityAction });
 mount(SecurityPanel, 'security-slot', { onAction: securityAction });
@@ -446,7 +515,17 @@ function joinFromUrl() {
     const room = new URLSearchParams(location.hash.slice(1)).get('room') || new URLSearchParams(location.search).get('room');
     if (room && room !== store.state.session.roomId) connectRoom(room);
 }
-ready.then(joinFromUrl);
+async function openSharedFiles() {
+    const url = new URL(location.href), result = url.searchParams.get('share');
+    const files = await takeSharedFiles().catch(() => []);
+    if (result) { url.searchParams.delete('share'); history.replaceState(null, '', url); }
+    if (files.length) {
+        stageIncoming(files); changeView('dashboard');
+        toast.show(`${files.length} shared file${files.length === 1 ? '' : 's'} added. Choose who receives ${files.length === 1 ? 'it' : 'them'}, then send.`, 'success', 7000);
+        if (!url.hash && rememberedRoom()) connectRoom(rememberedRoom());
+    } else if (result === 'failed') toast.show('Those files could not be added. Keep Mystic open for a moment while online, then share them again.', 'warning', 10000);
+}
+ready.then(openSharedFiles).then(joinFromUrl);
 window.addEventListener('hashchange', joinFromUrl);
 window.addEventListener('offline', () => ui({ offline:true,error: 'You are offline. Check your internet connection.' }));
 window.addEventListener('online', () => { ui({offline:false});if (store.state.session.roomId && rtc?.dataChannel?.readyState !== 'open') connectRoom(store.state.session.roomId); else ui({ error: '' }); });
@@ -460,6 +539,34 @@ window.addEventListener('keydown', event => { if (event.key === 'Escape' && stor
 document.querySelector('.skip-link').addEventListener('click', event => {
     event.preventDefault();
     document.getElementById('main-content').focus();
+});
+// A missed drop must never make the browser open the file and leave the room.
+const carriesFiles = event => [...(event.dataTransfer?.types || [])].includes('Files');
+const endDrag = () => document.body.classList.remove('is-dragging-files');
+window.addEventListener('dragover', event => {
+    if (!carriesFiles(event)) return;
+    event.preventDefault();
+    if (document.querySelector('dialog[open]')) event.dataTransfer.dropEffect = 'none';
+    else document.body.classList.add('is-dragging-files');
+});
+window.addEventListener('dragleave', event => { if (!event.relatedTarget) endDrag(); });
+window.addEventListener('drop', async event => {
+    endDrag();
+    if (event.defaultPrevented || !carriesFiles(event)) return;
+    event.preventDefault();
+    if (document.querySelector('dialog[open]')) return;
+    try { const files = await handleDroppedItems(event.dataTransfer); if (files.length) { stageIncoming(files); changeView('dashboard'); } }
+    catch (error) { report(error); }
+});
+window.addEventListener('paste', event => {
+    const files = [...(event.clipboardData?.files || [])];
+    // Office apps copy text together with a picture of it. In a text box, keep the text.
+    const typing = event.target.closest?.('input, textarea') && event.clipboardData.types.includes('text/plain');
+    if (!files.length || typing || document.querySelector('dialog[open]')) return;
+    event.preventDefault();
+    const stamp = new Date(Date.now() - new Date().getTimezoneOffset() * 60000).toISOString().slice(0, 19).replace('T', ' ').replaceAll(':', '-');
+    stageIncoming(files.map(file => /^image\.(png|jpe?g|gif|webp)$/i.test(file.name) ? new File([file], `Pasted image ${stamp}.${file.name.split('.').at(-1)}`, { type: file.type, lastModified: Date.now() }) : file));
+    changeView('dashboard'); toast.show(`${files.length} pasted file${files.length === 1 ? '' : 's'} added.`, 'success');
 });
 window.addEventListener('pageshow', event => { if (event.persisted) location.reload(); });
 
@@ -494,6 +601,14 @@ async function keepAwake() {
     }
 }
 store.events.subscribe('stateChange', (_state, key) => { if (key === 'transfers') keepAwake(); });
+const pageTitle = document.title;
+store.events.subscribe('stateChange', (_state, key) => {
+    if (!['transfers', 'ui'].includes(key)) return;
+    const summary = transferSummary(store.state.transfers, store.state.archivedRun), unread = store.state.ui.chatUnread;
+    const title = summary.active ? `${summary.progress}% - Mystic` : unread ? `(${unread > 99 ? '99+' : unread}) ${pageTitle}` : pageTitle;
+    if (document.title !== title) document.title = title;
+});
+navigator.serviceWorker?.addEventListener('message', event => { if (event.data?.type === 'MYSTIC_OPEN') changeView(event.data.view); });
 document.addEventListener('visibilitychange',()=>{keepAwake();if(document.visibilityState==='visible' && (store.state.ui.chatOpen || store.state.ui.view==='messages'))markMessagesRead();});
 
 const pwa=new Pwa(patch=>ui(patch));

@@ -36,6 +36,22 @@ export default class HistoryDB {
             tx.oncomplete=resolve;tx.onerror=tx.onabort=()=>reject(tx.error);
         });
     }
+    deleteTransfer(id) {
+        return new Promise((resolve, reject) => {
+            if (!this.db) return reject(new Error('History is unavailable.'));
+            const tx = this.db.transaction('transfers', 'readwrite'); tx.objectStore('transfers').delete(id);
+            tx.oncomplete = resolve; tx.onerror = tx.onabort = () => reject(tx.error);
+        });
+    }
+    // Entries left active by a closed page are stale, so keep only what is running now.
+    clearTransfers(keep = new Set()) {
+        return new Promise((resolve, reject) => {
+            if (!this.db) return reject(new Error('History is unavailable.'));
+            const tx = this.db.transaction('transfers', 'readwrite'), cursor = tx.objectStore('transfers').openCursor();
+            cursor.onsuccess = () => { const item = cursor.result; if (item) { if (!keep.has(item.value.id)) item.delete(); item.continue(); } };
+            tx.oncomplete = resolve; tx.onerror = tx.onabort = () => reject(tx.error);
+        });
+    }
     saveChat(value) { return this._put('chat', value); }
     saveTransfer(value) { return this._put('transfers', value); }
     savePeer(value) { return this._put('peers', value); }

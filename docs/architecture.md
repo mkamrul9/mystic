@@ -15,12 +15,14 @@ flowchart LR
 
 ## Modules
 
-- `server.js`: static app routes, security headers, client configuration, health, room membership and targeted signaling. It accepts no upload or cloud-storage endpoint.
+- `server.js`: static app routes, security headers, client configuration, health, room membership and targeted signaling. It accepts no upload or cloud-storage endpoint. A share-menu post that reaches it is redirected without reading the body.
 - `src/index.js`: application composition, user actions, settings and session lifecycle.
 - `src/utils/Pwa.js`, `src/pwa-assets.js`, `download-worker.js`: install state, public-shell caching, controlled updates and private local streaming downloads.
 - `src/components/ui/ChatPanel.js`, `src/utils/Messages.js`: room messaging, search, receipts and safe link rendering.
 - `src/utils/RoomSession.js`: one WebRTC connection per room peer, recipient selection routing and room events.
-- `src/utils/TransferManager.js`: per-file queue, protocol validation, crypto worker requests, durable chunk acknowledgements and resume credentials.
+- `src/utils/QrCode.js`, `SecurityCode.js`: local QR drawing for invites, and the code two devices compare. Both are pure functions without dependencies.
+- `src/utils/SharedFiles.js`, `Alerts.js`, `Preview.js`, `TransferSummary.js`: share-menu intake, background alerts, the fixed preview type list, and totals for the current run.
+- `src/utils/TransferManager.js`: per-file queue, receive approval, protocol validation, crypto worker requests, durable chunk acknowledgements and resume credentials.
 - `src/utils/FileReceiver.js`: committed prefix recovery, ordered packet writes, checksum state and verified completion.
 - `src/DB/DBManager.js`: browser storage and routing to the active external-library backend. Browser and folder libraries remain separate.
 - `src/utils/LocalFolderLibrary.js`: file-backed encrypted records, chunk files, master-key wrapping and exclusive writer lifecycle.
@@ -34,6 +36,8 @@ flowchart LR
 Keep wire order through async key imports and storage writes. Never acknowledge a chunk before its committed resume position is durable. A resume hint is only a lookup aid: the full saved prefix and full completed file must be compared cryptographically.
 
 File identifiers and peer identifiers serve different purposes. A new UI job can reuse an old wire file identifier for resume. User-visible progress and cancellation must map back to the correct job and peer.
+
+When receive approval is on, a file offer is held outside the message queue so acknowledgements keep flowing. Nothing is written, and no `FILE_READY` is sent, until this device accepts. Acceptance is a local decision and is never read from the sender's message. A decline ends the sender's whole selection. The sender learns that it is waiting from `FILE_WAITING`; older clients ignore that message.
 
 The receiver's storage mode is selected by the user. Switching locations during activity is blocked. An external library has its own passphrase and preserved device identifier; changing a location does not migrate data.
 

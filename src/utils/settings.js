@@ -1,13 +1,16 @@
+import { deviceName } from './DeviceName.js';
 export function defaultSignalUrl() {
     return `${location.protocol === 'https:' ? 'wss:' : 'ws:'}//${location.host}/signal`;
 }
 export function loadSettings() {
     try {
         return {
-            username: localStorage.getItem('mystic_username') || localStorage.getItem('ghostlink_username') || 'Guest',
-            signalUrl: localStorage.getItem('mystic_signalUrl') || defaultSignalUrl()
+            username: localStorage.getItem('mystic_username') || localStorage.getItem('ghostlink_username') || deviceName(),
+            signalUrl: localStorage.getItem('mystic_signalUrl') || defaultSignalUrl(),
+            askFirst: localStorage.getItem('mystic_ask_first') === 'on',
+            alerts: localStorage.getItem('mystic_alerts') === 'on'
         };
-    } catch { return { username: 'Guest', signalUrl: defaultSignalUrl() }; }
+    } catch { return { username: deviceName(), signalUrl: defaultSignalUrl(), askFirst: false, alerts: false }; }
 }
 export function validateSignalUrl(value) {
     const url = new URL(value);

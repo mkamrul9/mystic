@@ -1,5 +1,6 @@
 import WebRTCConnection from './WebRTCConnection.js';
 import TransferManager from './TransferManager.js';
+import { securityCode } from './SecurityCode.js';
 export default class RoomSession {
     constructor(signal, db, options) { this.signal=signal; this.db=db; this.options=options; this.peers=new Map(); this.jobs=new Map(); this.chatPending=new Map(); this.closed=false; }
     get dataChannel() { return {readyState:this.connected.length ? 'open':'closed'}; }
@@ -13,6 +14,8 @@ export default class RoomSession {
         peer.ready=Promise.resolve().then(async()=>{ const iceServers=await this.options.refreshIce?.();if(!this.closed && iceServers)rtc.peerConnection.setConfiguration({iceServers}); }).catch(error=>this.options.onError?.(error));
         peer.manager=new TransferManager(rtc,this.db,{
             ...this.options,
+            mustAsk:()=>Boolean(this.options.mustAsk?.()) && !peer.approved,
+            askToReceive:async(file,signal)=>{ const accepted=await this.options.askToReceive({name:String(rtc.remoteName || 'Device').slice(0,40),file:String(file.fileName || 'a file').slice(0,255)},signal);if(accepted)peer.approved=true;return accepted; },
             onAdd:(item,file)=> { this.jobs.set(item.id,id); this.options.onAdd?.({...item,peerId:id,peerName:rtc.remoteName || 'Device',remoteDeviceId:rtc.remoteDeviceId},file); },
             onProgress:(job,patch)=>this.options.onProgress?.(job,patch)
         });
@@ -42,6 +45,7 @@ export default class RoomSession {
     }
     retry(file,deviceId) { const peer=this.connected.find(peer=>peer.rtc.remoteDeviceId===deviceId); if(!peer)throw new Error('Reconnect the original receiving device to resume this file.');return peer.manager.sendFiles([file]); }
     cancel(id) { const peer=this.peers.get(this.jobs.get(id));peer?.manager.cancel(id); }
+    securityCode(id) { const connection=this.connected.find(peer=>peer.id===id)?.rtc.peerConnection;return connection?securityCode(connection.localDescription?.sdp,connection.remoteDescription?.sdp):Promise.resolve(null); }
     updateProfile(name) { for(const peer of this.connected)peer.rtc.sendControl({type:'PROFILE',name}); }
     delivery(pending) {
         const deliveredCount=pending.delivered.size, recipientCount=pending.recipients.size, failedCount=pending.failed.size;

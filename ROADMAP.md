@@ -9,6 +9,7 @@ Mystic focuses on recoverable folder handoffs and user-owned storage. Items belo
 - Encrypted external-folder libraries on supported desktop browsers.
 - Local passphrase protection, encrypted portable backups and recovery.
 - Group rooms, phone layouts, help, tutorials and local Pip commands.
+- QR invites, receive approval, connection security codes, previews of received files, and Android share-menu intake for the installed app.
 
 ## Contribution priorities
 
@@ -19,10 +20,10 @@ Mystic focuses on recoverable folder handoffs and user-owned storage. Items belo
 5. **Connection diagnostics:** measured relay readiness and clearer direct/relay explanations without exposing network addresses or credentials.
 6. **Operator tooling:** repeatable cross-network smoke checks and capacity measurements on real hosting.
 
-Persistent pairing, QR invites and operating-system share integrations are useful ideas, but are not unique to Mystic. Discuss scope before starting them.
+Persistent pairing between a person's own devices is a useful idea, but is not unique to Mystic. Discuss scope before starting it.
 
 ## Boundaries
 
 The project remains browser-only. Continuing a transfer after every participating browser is closed requires a different architecture. Server file storage, account-based cloud delivery, tracking and paid AI services are outside the current direction. We will not advertise unlimited file sizes, guaranteed connectivity, or production concurrency that has not been measured.
 
-Check [open issues](https://github.com/mkamrul9/ghostLink/issues) before choosing work and follow [CONTRIBUTING.md](CONTRIBUTING.md).
+Check [open issues](https://github.com/mkamrul9/mystic/issues) before choosing work and follow [CONTRIBUTING.md](CONTRIBUTING.md).

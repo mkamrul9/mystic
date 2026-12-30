@@ -72,3 +72,25 @@ test('incoming admission is visible before asynchronous storage work and pending
  assert.equal(added.at(-1).status,'receiving');manager.cancel(meta.fileId);release();await pending;
  assert.equal(manager.receivers.size,0);assert.equal(manager.pendingReceives.size,0);assert.equal(changes.at(-1).status,'cancelled');assert.notEqual(messages.at(-1).type,'FILE_READY');
 });
+
+test('asking first stores nothing until the person accepts, and the sender cannot skip it', async t => {
+    const { db, manager, messages, added, meta } = await fixture(t);
+    let answer; manager.options.mustAsk = () => true; manager.options.askToReceive = () => new Promise(resolve => { answer = resolve; });
+    await manager.control({ ...meta, accepted: true });
+    assert.equal(messages.at(-1).type, 'FILE_WAITING'); assert.equal(added.length, 0); assert.equal(await db.getMetadata(17), undefined);
+    await manager.control({ ...meta, fileId: 18 });
+    assert.equal(messages.at(-1).type, 'FILE_ERROR', 'Only one question can be open at a time');
+    answer(true); await new Promise(resolve => setTimeout(resolve, 50));
+    assert.equal(messages.at(-1).type, 'FILE_READY'); assert.equal((await db.getMetadata(17)).complete, false);
+});
+
+test('declining or withdrawing an offer leaves no file behind', async t => {
+    const { db, manager, messages, meta } = await fixture(t);
+    let signal, answer; manager.options.mustAsk = () => true; manager.options.askToReceive = (_file, value) => { signal = value; return new Promise(resolve => { answer = resolve; }); };
+    await manager.control(meta); answer(false); await new Promise(resolve => setTimeout(resolve, 20));
+    assert.equal(messages.at(-1).code, 'DECLINED');
+    await manager.control(meta); await manager.control({ type: 'FILE_CANCEL', fileId: 17 });
+    assert.equal(signal.aborted, true, 'The question closes when the sender cancels');
+    answer(true); await new Promise(resolve => setTimeout(resolve, 20));
+    assert.equal(await db.getMetadata(17), undefined); assert.ok(!messages.some(message => message.type === 'FILE_READY'));
+});

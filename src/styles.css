@@ -345,6 +345,60 @@ textarea:focus-visible { outline:2px solid var(--accent); outline-offset:3px; }
 @media(max-height:600px) { .message-drawer:not(.is-workspace) .chat-room-bar,.message-drawer:not(.is-workspace) .chat-search,.message-drawer:not(.is-workspace) .chat-note { display:none; } }
 
 .is-workspace > .drawer-heading { display:none; }
+
+/* Room QR, security codes and recipients */
+.share-qr { display:flex; align-items:center; gap:18px; margin-bottom:20px; color:var(--muted); font-size:14px; }
+.share-qr p { margin:0; }
+.qr-code { display:block; width:168px; height:168px; flex:0 0 168px; border-radius:10px; }
+.recipient-entry { display:flex; align-items:center; gap:2px; max-width:100%; min-width:0; }
+.recipient-entry .icon-button { min-width:44px; height:44px; }
+.security-code { display:block; margin:0 0 18px; padding:18px 12px; border:1px solid #6f4e34; border-radius:12px; background:#34281f; color:var(--accent); font:600 clamp(18px,5.4vw,23px)/1.4 ui-monospace,Consolas,monospace; text-align:center; user-select:all; }
+
+/* Transfer progress */
+.queue-summary { padding:18px; border:1px solid #6a4933; border-radius:11px; background:#25211f; }
+.queue-summary-heading { display:flex; align-items:baseline; justify-content:space-between; gap:14px; margin-bottom:12px; }
+.queue-summary-heading h2 { font-size:18px; margin:0; }
+.queue-summary-heading strong { color:var(--accent); font-size:18px; font-variant-numeric:tabular-nums; }
+.queue-summary .muted { margin:12px 0 0; font-variant-numeric:tabular-nums; }
+.queue-heading { display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:10px; margin-top:6px; }
+.queue-heading .panel-title { margin:0; }
+.queue-actions { display:flex; flex-wrap:wrap; gap:8px; }
+.transfer-footer { font-variant-numeric:tabular-nums; }
+
+/* File previews and drops */
+.received-browser .file-list-heading, .received-browser .file-row { grid-template-columns:minmax(0,1fr) 85px 146px; }
+.preview-dialog { width:min(860px,calc(100vw - 32px)); }
+.preview-dialog .drawer-heading > div { min-width:0; }
+.preview-dialog h2 { overflow-wrap:anywhere; }
+.preview-body { display:grid; place-items:center; gap:12px; min-height:120px; }
+.preview-body > p { margin:0; }
+.preview-body img, .preview-body video { display:block; max-width:100%; max-height:62dvh; border-radius:8px; }
+.preview-body img { background:repeating-conic-gradient(#2b2e34 0 25%,#23262b 0 50%) 0 0/20px 20px; }
+.preview-body audio { width:100%; }
+.preview-body pre { box-sizing:border-box; width:100%; max-height:62dvh; margin:0; padding:16px; overflow:auto; border:1px solid var(--border); border-radius:8px; background:#17191d; font:14px/1.6 ui-monospace,Consolas,monospace; white-space:pre-wrap; overflow-wrap:anywhere; }
+.preview-body pre:focus-visible { outline:2px solid var(--accent); outline-offset:2px; }
+.is-dragging-files::after { content:'Drop to add these files'; position:fixed; inset:12px; z-index:50; display:grid; place-items:center; border:2px dashed var(--accent); border-radius:18px; background:#15171be6; color:var(--accent); font-size:22px; font-weight:650; pointer-events:none; }
+
+/* Preferences */
+.settings-preferences { margin-top:28px; padding-top:24px; border-top:1px solid var(--border); }
+.settings-preferences h2 { font-size:17px; font-weight:650; margin-bottom:8px; }
+.preference { display:flex; align-items:flex-start; gap:12px; min-height:44px; padding:10px 0; cursor:pointer; }
+.preference input { margin-top:4px; }
+.preference span { display:grid; gap:3px; font-size:15px; }
+.preference small { font-size:14px; color:var(--muted); }
+@media(max-width:760px) { .received-browser .file-list-heading, .received-browser .file-row { grid-template-columns:minmax(0,1fr) auto; } }
+@media(max-width:480px) { .share-qr { flex-direction:column; text-align:center; gap:10px; } }
+@media(max-width:360px) { .received-browser .file-row { grid-template-columns:minmax(0,1fr); gap:0; } }
+
+/* One compact row on phones, so the menu does not cover the files. */
+.nav-label-short { display:none; }
+@media(max-width:760px) {
+ .nav-label { display:none; } .nav-label-short { display:inline; }
+ .nav-list { grid-template-columns:repeat(6,minmax(0,1fr)); gap:2px; width:calc(100% + 24px); margin-inline:-12px; padding:6px 0; }
+ .nav-item { min-height:58px; padding:9px 0; gap:5px; font-size:12px; }
+ .message-drawer.is-workspace { height:max(380px,calc(var(--visible-height,100dvh) - 215px)); }
+}
+@media(max-width:400px) { .nav-item { font-size:11px; letter-spacing:-.1px; } }
 @media(max-width:760px) {
  .messages-view .session-panel { display:none; }
  .messages-view .app-sidebar { gap:0; }

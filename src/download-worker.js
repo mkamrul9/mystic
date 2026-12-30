@@ -29,6 +29,33 @@ self.addEventListener('fetch', event => {
     }}));
 });
 
+// Files shared from another app are kept on this device only until Mystic opens them.
+self.addEventListener('fetch', event => {
+    const url = new URL(event.request.url);
+    if (url.origin !== self.location.origin || url.pathname !== '/share-target' || event.request.method !== 'POST') return;
+    event.respondWith((async () => {
+        let result = 'ready';
+        try {
+            const files = (await event.request.formData()).getAll('files').filter(item => typeof item !== 'string');
+            if (!files.length) throw new Error('No files');
+            const cache = await caches.open('mystic-shared-files'), batch = crypto.randomUUID();
+            for (const [index, file] of files.entries()) await cache.put(`/shared/${batch}/${index}?${new URLSearchParams({ name: file.name || 'Shared file', modified: file.lastModified || 0 })}`, new Response(file, { headers: { 'Content-Type': file.type || 'application/octet-stream' } }));
+        } catch { result = 'failed'; }
+        return Response.redirect(`/?share=${result}`, 303);
+    })());
+});
+self.addEventListener('notificationclick', event => {
+    event.notification.close();
+    const paths = { messages: '/messages', transfers: '/transfers', vault: '/received' };
+    const view = Object.hasOwn(paths, event.notification.data?.view) ? event.notification.data.view : 'vault';
+    event.waitUntil((async () => {
+        const windows = await self.clients.matchAll({ type: 'window' });
+        if (!windows.length) { await self.clients.openWindow(paths[view]); return; }
+        await windows[0].focus().catch(() => {});
+        windows[0].postMessage({ type: 'MYSTIC_OPEN', view });
+    })());
+});
+
 const appRoutes=new Set(['/','/messages','/received','/transfers','/help','/settings']);
 self.addEventListener('fetch',event=>{
     const url=new URL(event.request.url);

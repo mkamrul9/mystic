@@ -15,16 +15,16 @@ export default class ToastNotification {
         while (this.container.children.length > 4) this.container.firstChild.remove();
         setTimeout(() => toast.remove(), duration);
     }
-    confirm(message) {
+    confirm(message, { label = 'Confirm action', yes = 'Confirm', no = 'Cancel', signal } = {}) {
         return new Promise(resolve => {
             const dialog = document.createElement('dialog');
             dialog.className = 'toast-dialog';
-            dialog.setAttribute('aria-label', 'Confirm action');
+            dialog.setAttribute('aria-label', label);
             const text = document.createElement('p');
             text.textContent = message;
             const actions = document.createElement('div');
             actions.className = 'toast-dialog-actions';
-            for (const [label, value] of [['Cancel', false], ['Confirm', true]]) {
+            for (const [label, value] of [[no, false], [yes, true]]) {
                 const button = document.createElement('button');
                 button.className = `btn ${value ? 'btn-primary' : ''}`;
                 button.textContent = label;
@@ -35,6 +35,7 @@ export default class ToastNotification {
             dialog.oncancel = () => { dialog.remove(); resolve(false); };
             document.body.appendChild(dialog);
             dialog.showModal();
+            signal?.addEventListener('abort', () => { dialog.close(); dialog.remove(); resolve(false); }, { once: true });
         });
     }
 }

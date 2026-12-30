@@ -10,7 +10,7 @@ import { digest, utf8, hex } from './LocalCrypto.js';
 export default class TransferManager {
     constructor(rtc, db, options = {}) {
         this.worker = new WorkerManager(); this.rtc = rtc; this.db = db; this.options = options;
-        this.receivers = new Map(); this.pendingReceives = new Map(); this.queued = new Map(); this.failures = new Map(); this.senders = new Map(); this.wireJobs = new Map(); this.waiters = new Map();
+        this.receivers = new Map(); this.pendingReceives = new Map(); this.queued = new Map(); this.failures = new Map(); this.senders = new Map(); this.wireJobs = new Map(); this.waiters = new Map(); this.held = new Map();
         rtc.onControl = message => this.control(message); rtc.onPacket = packet => this.packet(packet); this.queue = Promise.resolve();
     }
     wait(key, signal, timeout = 30000) {
@@ -88,14 +88,34 @@ export default class TransferManager {
             try { this.rtc.sendControl({ type: 'FILE_CANCEL', fileId: wireId }); } catch { /* disconnected */ }
             if (!signal.aborted || failure) this.options.onError?.(failure || error);
             if (error.code === 'ID_COLLISION' && cacheId) await this.db.deleteOutgoing(cacheId);
+            // One refusal covers the whole selection; do not ask again for every file.
+            if (failure?.code === 'DECLINED') { for (const id of this.queued.keys()) this.options.onProgress?.(id, { status: 'failed', error: failure.message, speed: 0 }); this.queued.clear(); }
         } finally {
             controller.abort(); this.senders.delete(jobId); this.wireJobs.delete(wireId); this.failures.delete(jobId);
             if (!this.closed) await this.worker.clearHash(wireId).catch(() => {});
         }
     }
-    async control(message) {
+    // Hold an offered file until the person accepts it. The wire queue keeps moving
+    // meanwhile, so acknowledgements for files going the other way are not delayed.
+    hold(id, message) {
+        if (this.held.size) { this.rtc.sendControl({ type: 'FILE_ERROR', fileId: id, message: 'Wait for the current incoming files to finish.' }); return; }
+        const controller = new AbortController();
+        this.held.set(id, controller);
+        this.rtc.sendControl({ type: 'FILE_WAITING', fileId: id });
+        Promise.resolve(this.options.askToReceive(message, controller.signal)).catch(() => false).then(accepted => {
+            if (this.closed || this.held.get(id) !== controller) return;
+            this.held.delete(id);
+            if (accepted) this.rtc.incoming = Promise.resolve(this.rtc.incoming).then(() => this.control(message, true)).catch(error => this.options.onError?.(error));
+            else this.rtc.sendControl({ type: 'FILE_ERROR', fileId: id, code: 'DECLINED', message: 'The other device declined these files.' });
+        }).catch(error => this.options.onError?.(error));
+    }
+    release(id) { const held = this.held.get(id); this.held.delete(id); held?.abort(); }
+    // "accepted" is set only by this device, never read from the sender's message.
+    async control(message, accepted = false) {
         const id = message.fileId;
         if (!Number.isInteger(id) || id < 0 || id > 0xffffffff) return;
+        if (message.type === 'FILE_META' && !accepted && this.options.mustAsk?.()) return this.hold(id, message);
+        if (message.type === 'FILE_WAITING') { if (this.wireJobs.has(id)) this.options.onProgress?.(this.wireJobs.get(id), { phase: 'Waiting for the other device to accept...' }); return; }
         if (message.type === 'FILE_READY') return this.resolve(`${id}:ready`, message);
         if (message.type === 'CHUNK_ACK') return this.resolve(`${id}:chunk:${message.chunkIndex}`, message);
         if (message.type === 'FILE_COMPLETE') return this.resolve(`${id}:complete`, message);
@@ -167,6 +187,7 @@ export default class TransferManager {
     }
     cancel(id, notify = true) {
         if (this.queued.delete(id)) this.options.onProgress?.(id, { status: 'cancelled', speed: 0 });
+        this.release(id);
         const pending = this.pendingReceives.get(id); if(pending) { pending.cancelled = true; this.options.onProgress?.(id, {status:'cancelled',speed:0}); }
         this.senders.get(id)?.abort();
         let wire = id; for (const [wireId, jobId] of this.wireJobs) if (jobId === id) wire = wireId;
@@ -177,6 +198,7 @@ export default class TransferManager {
     }
     close() {
         this.closed = true; this.worker.terminate();
+        for (const id of [...this.held.keys()]) this.release(id);
         for (const id of this.queued.keys()) this.options.onProgress?.(id, { status: 'interrupted', error: 'Reconnect and resume this file.', speed: 0 });
         this.queued.clear();
         for (const id of this.senders.keys()) this.failures.set(id, new Error('The other device disconnected. Reconnect to resume.'));
