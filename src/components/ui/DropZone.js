@@ -4,7 +4,7 @@ import { icon } from '../../utils/icons.js';
 export default class DropZone extends Component {
     static watch = [];
     template() {
-        return `<div class="drop-zone"><div class="drop-zone__inner"><div class="drop-icon">${icon('upload')}</div><h2>Choose files to send</h2><p>Drop files or folders anywhere, or paste a copied image.</p><div class="drop-zone__cta"><button class="btn btn-primary" data-action="browse">${icon('plus')}Add files</button><button class="btn" data-action="folder">${icon('folder')}Add folder</button><button class="btn" data-action="empty">${icon('plus')}New empty folder</button></div><input type="file" id="file-picker" multiple hidden aria-label="Add files" /><input type="file" id="folder-picker" webkitdirectory multiple hidden aria-label="Add folder" /></div></div>`;
+        return `<div class="drop-zone"><div class="drop-icon">${icon('upload')}</div><div class="drop-copy"><h2>Choose files to send</h2><p class="for-mouse">Drop them anywhere on this page, or paste a picture.</p><p class="for-touch">Photos, videos, documents, whole folders.</p></div><div class="drop-zone__cta"><button class="btn btn-primary" data-action="browse">${icon('plus')}Add files</button><button class="btn" data-action="folder">${icon('folder')}Add folder</button><button class="btn btn-quiet" data-action="empty">New empty folder</button></div><input type="file" id="file-picker" multiple hidden aria-label="Add files" /><input type="file" id="folder-picker" webkitdirectory multiple hidden aria-label="Add folder" /></div>`;
     }
     events() {
         return [

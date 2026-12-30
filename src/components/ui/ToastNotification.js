@@ -6,10 +6,11 @@ export default class ToastNotification {
         this.container.setAttribute('aria-live', 'polite');
         document.body.appendChild(this.container);
     }
-    show(message, type = 'info', duration = 4500) {
+    show(message, type = 'info', duration = 4500, action) {
         const toast = document.createElement('div');
         toast.className = `toast toast-${['info', 'success', 'error', 'warning'].includes(type) ? type : 'info'}`;
-        toast.textContent = message;
+        const text = document.createElement('span'); text.textContent = message; toast.append(text);
+        if (action) { const button = document.createElement('button'); button.className = 'toast-action'; button.textContent = action.label; button.onclick = () => { toast.remove(); action.run(); }; toast.append(button); }
         this.container.appendChild(toast);
         toast.classList.add('toast-visible');
         while (this.container.children.length > 4) this.container.firstChild.remove();

@@ -18,7 +18,7 @@ try{
  await dana.goto(invite);await alice.getByRole('checkbox',{name:'Send to Dana',exact:true}).waitFor();assert.equal(await alice.getByRole('checkbox',{name:'Send to Dana',exact:true}).isChecked(),false);
  await dana.getByRole('checkbox',{name:'Send to Cara',exact:true}).waitFor();await dana.waitForFunction(()=>[...document.querySelectorAll('[data-recipient]')].every(input=>!input.disabled));
  const bytes=Buffer.alloc(512*1024+19,41),expected=createHash('sha256').update(bytes).digest('hex');
- await alice.locator('#file-picker').setInputFiles({name:'shared.bin',mimeType:'application/octet-stream',buffer:bytes});await alice.getByRole('button',{name:'Send 1 selected file',exact:true}).click();await complete(alice,2);
+ await alice.locator('#file-picker').setInputFiles({name:'shared.bin',mimeType:'application/octet-stream',buffer:bytes});await alice.getByRole('button',{name:'Send 1 file',exact:true}).click();await complete(alice,2);
  for(const page of [bob,cara]){const files=await saved(page);assert.equal(files.length,1);assert.equal(files[0].sha256,expected);assert.equal(files[0].complete,true);}assert.equal((await saved(dana)).length,0);
  // Group messages go over each channel and retain the sender's chosen display name.
  for(const page of [alice,bob,cara,dana])await page.locator('.header-chat').click();
@@ -27,11 +27,11 @@ try{
  for(const page of [alice,bob,cara,dana])await page.getByRole('button',{name:'Close messages',exact:true}).click();
  await dana.getByRole('button',{name:'Leave room',exact:true}).click();await alice.locator('.status-connected').waitFor();
  await view(bob,'Send files');await bob.getByRole('checkbox',{name:'Send to Alice',exact:true}).check();await bob.getByRole('checkbox',{name:'Send to Cara',exact:true}).uncheck();
- await bob.locator('#file-picker').setInputFiles({name:'reply.txt',mimeType:'text/plain',buffer:Buffer.from('reply for Alice')});await bob.getByRole('button',{name:'Send 1 selected file',exact:true}).click();await complete(bob,2);
+ await bob.locator('#file-picker').setInputFiles({name:'reply.txt',mimeType:'text/plain',buffer:Buffer.from('reply for Alice')});await bob.getByRole('button',{name:'Send 1 file',exact:true}).click();await complete(bob,2);
  assert.equal((await saved(alice)).filter(item=>item.fileName==='reply.txt').length,1);assert.equal((await saved(cara)).length,1);
  // A rejoined browser keeps its device identity; re-adding the same file verifies saved bytes.
  await bob.reload();await bob.locator('.status-connected').waitFor();await view(alice,'Send files');await alice.getByRole('checkbox',{name:'Send to Bob',exact:true}).check();await alice.getByRole('checkbox',{name:'Send to Cara',exact:true}).uncheck();
- await alice.locator('#file-picker').setInputFiles({name:'shared.bin',mimeType:'application/octet-stream',buffer:bytes});await alice.getByRole('button',{name:'Send 1 selected file',exact:true}).click();await complete(alice,4);assert.equal((await saved(bob)).length,1);
+ await alice.locator('#file-picker').setInputFiles({name:'shared.bin',mimeType:'application/octet-stream',buffer:bytes});await alice.getByRole('button',{name:'Send 1 file',exact:true}).click();await complete(alice,4);assert.equal((await saved(bob)).length,1);
  // Large selections stay usable: paging limits DOM size without dropping staged files.
  await dana.evaluate(()=>{const transfer=new DataTransfer();for(let i=0;i<750;i++)transfer.items.add(new File([],`item-${i}.txt`));const input=document.querySelector('#file-picker');input.files=transfer.files;input.dispatchEvent(new Event('change'));});
  assert.equal(await dana.locator('.send-browser .file-row').count(),200);await dana.getByRole('button',{name:'Show more (200 of 750)',exact:true}).click();assert.equal(await dana.locator('.send-browser .file-row').count(),400);

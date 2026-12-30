@@ -6,20 +6,20 @@ const tours = {
         {title:'Send and keep a copy',text:'Write your message and press Send. Delivered confirms arrival at the other app. Search or save room messages on this device when you need them later.',icon:'check',preview:'Delivered',view:'messages'}
     ],
     send: [
-        { title: 'Create a room', text: 'Choose Create a room. A room connects your two devices.', icon: 'plus', preview: 'Create a room', target: 'room', view: 'dashboard' },
-        { title: 'Invite the other device', text: 'Choose Share room. Scan the QR code with the other device, or send it the link. Wait for Device connected.', icon: 'share', preview: 'Share room', target: 'room', view: 'dashboard' },
+        { title: 'Create a room', text: 'A room is a private link between your devices. Choose Create a room to start one.', icon: 'plus', preview: 'Create a room', target: 'room', view: 'dashboard' },
+        { title: 'Invite the other device', text: 'Scan the QR code with your other device, or send someone the invite link. The label at the top turns green when you are connected.', icon: 'share', preview: 'Scan the code, or copy the link', target: 'room', view: 'dashboard' },
         { title: 'Add your files', text: 'Choose Add files or Add folder. You can also drop files anywhere on the page or paste a copied picture.', icon: 'folder', preview: 'Add files     Add folder', target: 'add', view: 'dashboard' },
-        { title: 'Choose and send', text: 'Tick the files you want to share, then press Send. Keep both pages open until the transfer finishes.', icon: 'send', preview: 'Send selected files', target: 'files', view: 'dashboard' },
-        { title: 'Download on the other device', text: 'On the receiving device, open Received files. Download individual files or download a whole folder together.', icon: 'download', preview: 'Received files', target: 'received', view: 'vault' }
+        { title: 'Choose and send', text: 'Everything you add is ticked. Untick what you do not want, then press Send. Keep both pages open until it says Done.', icon: 'send', preview: 'Send', target: 'files', view: 'dashboard' },
+        { title: 'Download on the other device', text: 'On the receiving device, open Received files. Choose Download all, or take files one by one.', icon: 'download', preview: 'Received files', target: 'received', view: 'vault' }
     ],
     receive: [
-        { title: 'Open the invite', text: 'Open the link you were sent. You can also paste the room code into Join room on the same Mystic website.', icon: 'link', preview: 'Room code or invite link', target: 'room', view: 'dashboard' },
+        { title: 'Open the invite', text: 'Open the link you were sent. You can also paste the room code into Join room on the same Mystic website.', icon: 'link', preview: 'Paste the link or room code', target: 'room', view: 'dashboard' },
         { title: 'Wait for the sender', text: 'Keep this page open. The sender chooses the files and presses Send. You can check progress in Transfers.', icon: 'transfer', preview: 'Transfers', view: 'transfers' },
-        { title: 'Download your files', text: 'Open Received files and choose Download. The eye icon opens pictures, media and text without downloading. A folder download saves a ZIP file that keeps the folders together.', icon: 'download', preview: 'Download selected', target: 'received', view: 'vault' }
+        { title: 'Download your files', text: 'Open Received files and choose Download all. The eye icon opens pictures, media and text without downloading. Several files arrive as one ZIP, with folders kept.', icon: 'download', preview: 'Download all', target: 'received', view: 'vault' }
     ],
     organize: [
         { title: 'Add files and folders', text: 'Choose Add files or Add folder. Folders appear as groups that you can open and close.', icon: 'folder', preview: 'Project / photos / picture.jpg', target: 'add', view: 'dashboard' },
-        { title: 'Select, rename, or move', text: 'Tick files or a whole folder. Choose Move to folder to group them, or use the pencil to rename a file.', icon: 'edit', preview: 'Move to folder', target: 'files', view: 'dashboard' },
+        { title: 'Select, rename, or move', text: 'Tick files or a whole folder and choose Move to folder. Use the three dots beside a file to rename it.', icon: 'edit', preview: 'Move to folder', target: 'files', view: 'dashboard' },
         { title: 'Keep folders when downloading', text: 'On the receiving device, use the download icon beside a folder. Open the downloaded ZIP to get the same folder layout.', icon: 'download', preview: 'Download folder', target: 'received', view: 'vault' }
     ]
 };

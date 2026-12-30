@@ -31,14 +31,15 @@ try {
     assert.equal(await alice.locator('#setting-username').inputValue(), 'Chrome on Windows'.replace('Windows', process.platform === 'win32' ? 'Windows' : process.platform === 'darwin' ? 'Mac' : 'Linux'));
 
     await alice.getByRole('button', { name: 'Create a room', exact: true }).click(); await alice.locator('.status-waiting').waitFor();
-    await alice.getByRole('button', { name: 'Share room', exact: true }).click();
-    const pixels = await alice.locator('.qr-code').evaluate(async svg => {
+    // The waiting page itself shows the code, so there is nothing to open first.
+    const pixels = await alice.locator('.connect-qr .qr-code').evaluate(async svg => {
         const image = new Image(); const copy = svg.cloneNode(true); copy.setAttribute('xmlns', 'http://www.w3.org/2000/svg'); copy.setAttribute('width', 400); copy.setAttribute('height', 400);
         image.src = `data:image/svg+xml,${encodeURIComponent(copy.outerHTML)}`; await image.decode();
         const canvas = document.createElement('canvas'); canvas.width = canvas.height = 400; const context = canvas.getContext('2d'); context.drawImage(image, 0, 0, 400, 400);
         return [...context.getImageData(0, 0, 400, 400).data];
     });
     assert.equal(jsQR(new Uint8ClampedArray(pixels), 400, 400)?.data, alice.url());
+    await shot(alice, 'waiting-desktop'); await alice.getByRole('button', { name: 'Share room', exact: true }).click(); await alice.locator('.share-qr .qr-code').waitFor();
     await shot(alice, 'share-desktop'); await alice.getByRole('button', { name: 'Close sharing' }).click();
     await bob.goto(alice.url()); await Promise.all([alice, bob].map(page => page.locator('.status-connected').waitFor()));
     console.log('PASS: readable default device name and an invite QR that decodes to this room');
@@ -64,7 +65,7 @@ try {
     assert.equal(await alice.locator('.send-browser .file-row').count(), 2, 'A drop in the box is added once');
     assert.equal(await deliver(alice, 'paste', 'body', [{ name: 'image.png', body: 'x', type: 'image/png' }]), true);
     await alice.getByText(/^Pasted image \d{4}-\d\d-\d\d \d\d-\d\d-\d\d\.png/).waitFor();
-    assert.equal(await deliver(alice, 'paste', '#room-code, #active-room-code', [{ name: 'image.png', body: 'x', type: 'image/png' }], 'copied cells'), false, 'Text pasted in a text box stays text');
+    assert.equal(await deliver(alice, 'paste', '#setting-username', [{ name: 'image.png', body: 'x', type: 'image/png' }], 'copied cells'), false, 'Text pasted in a text box stays text');
     assert.equal(await alice.locator('.send-browser .file-row').count(), 3);
     await alice.getByRole('checkbox', { name: 'Select in-box.txt', exact: true }).focus(); await alice.keyboard.press('Space');
     assert.equal(await alice.evaluate(() => document.activeElement?.getAttribute('aria-label')), 'Select in-box.txt', 'Keyboard focus survives selecting a file');
@@ -73,7 +74,7 @@ try {
     // Ask first: declining stops the whole selection with one question, accepting covers the device.
     await view(bob, 'Settings'); await bob.getByRole('checkbox', { name: /^Ask before receiving files/ }).check(); await shot(bob, 'preferences-mobile');
     await alice.getByRole('checkbox', { name: 'Select all files', exact: true }).check();
-    await alice.getByRole('button', { name: 'Send 3 selected files', exact: true }).click();
+    await alice.getByRole('button', { name: 'Send 3 files', exact: true }).click();
     const prompt = bob.getByRole('dialog', { name: 'Receive files?' }); await prompt.waitFor();
     await alice.getByText('Waiting for the other device to accept...', { exact: true }).waitFor(); await shot(bob, 'ask-first-mobile');
     await prompt.getByRole('button', { name: 'Decline', exact: true }).click();
@@ -90,7 +91,7 @@ try {
     await view(alice, 'Send files');
     const page = '<script>parent.__ran=1;window.__ran=1</script><h1>Not rendered</h1>';
     await alice.locator('#file-picker').setInputFiles([{ name: 'dot.png', mimeType: 'image/png', buffer: png }, { name: 'page.html', mimeType: 'text/html', buffer: Buffer.from(page) }, { name: 'broken.jpg', mimeType: 'image/jpeg', buffer: Buffer.from('not a photo') }, { name: 'tool.exe', mimeType: 'image/png', buffer: Buffer.from('MZ') }]);
-    await alice.getByRole('button', { name: 'Send 4 selected files', exact: true }).click(); await complete(alice, 7);
+    await alice.getByRole('button', { name: 'Send 4 files', exact: true }).click(); await complete(alice, 7);
     await bob.getByRole('button', { name: 'Preview dot.png', exact: true }).click();
     await bob.waitForFunction(() => document.querySelector('.preview-body img')?.naturalWidth === 1); await bob.keyboard.press('Escape');
     await bob.getByRole('button', { name: 'Preview page.html', exact: true }).click();
@@ -109,7 +110,7 @@ try {
     });
     await view(alice, 'Send files'); const body = Buffer.alloc(6 * 1024 * 1024, 7);
     await alice.locator('#file-picker').setInputFiles([1, 2, 3].map(index => ({ name: `large-${index}.bin`, mimeType: 'application/octet-stream', buffer: body })));
-    await alice.getByRole('button', { name: 'Send 3 selected files', exact: true }).click();
+    await alice.getByRole('button', { name: 'Send 3 files', exact: true }).click();
     await alice.locator('.status-sending').waitFor(); await alice.waitForFunction(() => Number.parseInt(document.querySelector('.queue-summary [data-summary-percent]').textContent) >= 3);
     const stable = await alice.evaluate(async () => {
         const button = document.querySelector('[data-queue="cancel"]'), detail = () => document.querySelector('[data-summary-detail]').textContent, before = detail(), end = performance.now() + 15000; button.focus();
@@ -118,11 +119,21 @@ try {
     });
     assert.deepEqual([stable.same, stable.moved], [true, true]); assert.match(stable.heading, /of 3 files done$/, 'A new send has its own total'); assert.match(stable.title, /^\d+% - Mystic$/); await shot(alice, 'progress-desktop');
     await alice.getByRole('button', { name: 'Cancel all', exact: true }).click(); await alice.getByRole('button', { name: 'Stop all', exact: true }).click();
-    await alice.waitForFunction(() => !document.querySelector('.status-sending, .status-queued')); assert.equal(await alice.title(), 'Mystic - Files and messages');
+    await alice.waitForFunction(() => !document.querySelector('.status-sending, .status-queued')); assert.equal(await alice.title(), 'Mystic - Files, hand to hand');
     await bob.evaluate(() => { RTCDataChannel.prototype.send = window.__send; });
     await alice.getByRole('button', { name: 'Clear finished', exact: true }).click(); await alice.getByText('No transfers yet.', { exact: true }).waitFor();
     await alice.reload(); await alice.locator('.status-connected').waitFor(); await view(alice, 'Transfers'); await alice.getByText('No transfers yet.', { exact: true }).waitFor();
     console.log('PASS: stable controls during progress, tab title, cancel all and lasting history clearing');
+
+    // The look follows the device until someone picks one, and the choice survives a reload.
+    const look = theme => bob.waitForFunction(theme => document.documentElement.dataset.theme === theme && document.querySelector('meta[name="theme-color"]').content === { dark: '#14131c', light: '#f5f3f8' }[theme], theme);
+    await bob.emulateMedia({ colorScheme: 'dark' }); await look('dark');
+    await bob.emulateMedia({ colorScheme: 'light' }); await look('light');
+    await view(bob, 'Settings'); await bob.getByRole('radio', { name: 'Dark', exact: true }).check(); await look('dark');
+    await bob.reload(); await bob.locator('.status-connected').waitFor(); await look('dark');
+    await view(bob, 'Settings'); assert.equal(await bob.getByRole('radio', { name: 'Dark', exact: true }).isChecked(), true);
+    await bob.getByRole('radio', { name: 'Match my device', exact: true }).check(); await look('light');
+    console.log('PASS: light and dark follow the device, and a chosen look is remembered');
 
     // Alerts appear only in the background and never reveal message text.
     await view(bob, 'Settings'); await bob.getByRole('checkbox', { name: /^Alert me when Mystic/ }).check();

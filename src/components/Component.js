@@ -21,12 +21,15 @@ export default class Component {
     setState(patch) { this.state = { ...this.state, ...patch }; this.update(); }
     createDOM() {
         const wrapper = document.createElement('div');
-        wrapper.innerHTML = this.template().trim();
+        this.drawn = this.template();
+        wrapper.innerHTML = this.drawn.trim();
         return wrapper.firstElementChild;
     }
     render() { this.element = this.createDOM(); this.bindEvents(); return this.element; }
     update() {
         if (!this.element) return;
+        // Panels marked steady are left alone when nothing in them changed, so a tap is never lost to a redraw.
+        if (this.constructor.steady && this.template() === this.drawn) return;
         // Keep drafts and keyboard focus when an unrelated live update renders a panel.
         const saved = [...this.element.querySelectorAll('[data-preserve]')].map(input => ({ name: input.getAttribute('data-preserve'), value: input.value, start: input.selectionStart, end: input.selectionEnd, focused: input === document.activeElement }));
         const scrollPositions = [...this.element.querySelectorAll('[data-scroll]')].map(node => ({ name: node.dataset.scroll, top: node.scrollTop }));

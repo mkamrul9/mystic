@@ -35,6 +35,10 @@ async function device(viewport = { width: 1440, height: 1050 }, path = '/') {
 async function view(page, name) { await page.locator('.nav-list').getByRole('button', { name, exact: true }).click(); }
 async function connected(page) { await page.locator('.status-connected').waitFor({ timeout: 45000 }); }
 async function complete(page, count) { await page.waitForFunction(count => document.querySelectorAll('.transfer-status.status-complete').length >= count, count, { timeout: 45000 }); }
+async function choose(page, name, action) {
+    await page.getByRole('button', { name: `More options for ${name}`, exact: true }).click();
+    await page.getByRole('dialog', { name: `Options for ${name}`, exact: true }).getByRole('button', { name: action, exact: true }).click();
+}
 const hash = data => createHash('sha256').update(data).digest('hex');
 try {
     const host = await device();
@@ -54,7 +58,7 @@ try {
     await sharing.getByRole('button', { name: 'More apps' }).click();
     assert.equal((await host.evaluate(() => window.__shared)).url, invite);
     await sharing.getByRole('button', { name: 'Close sharing' }).click();
-    await guest.getByLabel('Room code or invite link').fill(code.toLowerCase());
+    await guest.getByLabel('Paste the link or room code').fill(code.toLowerCase());
     await guest.getByRole('button', { name: 'Join room', exact: true }).click();
     await Promise.all([connected(host), connected(guest)]);
     console.log('PASS: readable room codes, copy, social links, native sharing and joining by code');
@@ -84,19 +88,26 @@ try {
     await view(host, 'Send files');
     await host.locator('#folder-picker').setInputFiles(resolve('test-results/upload/Trip'));
     assert.equal(await host.locator('.send-browser .file-row').count(), 3);
-    await host.getByRole('button', { name: 'Rename notes.txt', exact: true }).click();
+    assert.equal(await host.getByRole('searchbox', { name: 'Search selected files' }).count(), 0, 'A short list needs no search');
+    await choose(host, 'notes.txt', 'Rename');
     await host.getByRole('dialog', { name: 'Rename file' }).getByLabel('File name', { exact: true }).fill('trip-notes.txt');
     await host.getByRole('dialog').getByRole('button', { name: 'Rename', exact: true }).click();
     await host.getByRole('button', { name: 'Move to folder', exact: true }).click();
     await host.getByRole('dialog', { name: 'Move to folder' }).getByLabel('Folder name', { exact: true }).fill('Holiday');
     await host.getByRole('dialog').getByRole('button', { name: 'Move files', exact: true }).click();
     await host.getByRole('checkbox', { name: 'Select Holiday/day1/photo.jpg', exact: true }).waitFor();
+    const spare = ['a', 'b', 'c'].map(letter => `spare-${letter}.txt`);
+    await host.locator('#file-picker').setInputFiles(spare.map(name => ({ name, mimeType: 'text/plain', buffer: Buffer.from(name) })));
     await host.getByRole('searchbox', { name: 'Search selected files' }).fill('trip-notes');
     assert.equal(await host.locator('.send-browser .file-row').count(), 1);
     await host.getByRole('checkbox', { name: 'Select all files', exact: true }).uncheck();
     await host.getByRole('searchbox', { name: 'Search selected files' }).fill('');
     await host.getByRole('checkbox', { name: 'Select all files', exact: true }).check();
     await host.getByRole('combobox', { name: 'Sort files' }).first().selectOption('size');
+    await host.getByRole('button', { name: `Remove ${spare[0]}`, exact: true }).click();
+    for (const name of spare.slice(1)) await choose(host, name, 'Remove from list');
+    for (const name of spare) await host.getByRole('checkbox', { name: `Select ${name}`, exact: true }).waitFor({ state: 'detached' });
+    assert.equal(await host.locator('.send-browser .file-row').count(), 3);
     console.log('PASS: adding nested folders, rename, move, search, sort and selection');
     await host.evaluate(async () => { await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))); document.activeElement?.blur(); window.scrollTo(0, 0); document.querySelector('.toast-container').replaceChildren(); await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))); });
     await host.screenshot({ path: 'test-results/mystic-organize.png', fullPage: true });
@@ -115,7 +126,7 @@ try {
     await host.getByRole('button', { name: 'Close helper', exact: true }).click();
     await view(host, 'Send files');
     assert.equal(await host.locator('.send-browser .file-row').count(), 2);
-    await host.getByRole('button', { name: 'Send 2 selected files', exact: true }).click();
+    await host.getByRole('button', { name: 'Send 2 files', exact: true }).click();
     await Promise.all([complete(host, 3), complete(guest, 3)]);
     console.log('PASS: free helper handles ambiguity and sends only the reviewed file');
 
@@ -129,7 +140,7 @@ try {
     const payload = Buffer.alloc(786543); for (let index = 0; index < payload.length; index++) payload[index] = index % 251;
     await view(host, 'Send files');
     await host.locator('#file-picker').setInputFiles([{ name: 'design-notes.bin', mimeType: 'application/octet-stream', buffer: payload }, { name: 'empty.txt', mimeType: 'text/plain', buffer: Buffer.alloc(0) }]);
-    await host.getByRole('button', { name: 'Send 2 selected files', exact: true }).click();
+    await host.getByRole('button', { name: 'Send 2 files', exact: true }).click();
     await Promise.all([complete(host, 5), complete(guest, 5)]);
     const [download] = await Promise.all([guest.waitForEvent('download'), guest.getByRole('button', { name: 'Download design-notes.bin', exact: true }).click()]);
     assert.equal(hash(await readFile(await download.path())), hash(payload));
@@ -138,7 +149,7 @@ try {
     assert.equal((await readFile(await emptyDownload.path())).length, 0);
     console.log('PASS: encrypted binary and empty files, reconnect, saved files and matching SHA-256');
 
-    await guest.getByRole('button', { name: 'Rename trip-notes.txt', exact: true }).click();
+    await choose(guest, 'trip-notes.txt', 'Rename');
     await guest.getByRole('dialog').getByLabel('File name', { exact: true }).fill('saved-notes.txt');
     await guest.getByRole('dialog').getByRole('button', { name: 'Rename', exact: true }).click();
     await guest.getByRole('checkbox', { name: 'Select Holiday/saved-notes.txt', exact: true }).check();
@@ -150,11 +161,11 @@ try {
 
     await view(guest, 'Send files');
     await guest.locator('#file-picker').setInputFiles({ name: 'reply.txt', mimeType: 'text/plain', buffer: Buffer.from('A reply') });
-    await guest.getByRole('button', { name: 'Send 1 selected file', exact: true }).click();
+    await guest.getByRole('button', { name: 'Send 1 file', exact: true }).click();
     await Promise.all([complete(host, 6), complete(guest, 6)]);
     await view(host, 'Send files');
     await host.locator('#file-picker').setInputFiles({ name: 'cancel-and-retry.bin', mimeType: 'application/octet-stream', buffer: Buffer.alloc(4 * 1024 * 1024, 31) });
-    await host.getByRole('button', { name: 'Send 1 selected file', exact: true }).click();
+    await host.getByRole('button', { name: 'Send 1 file', exact: true }).click();
     const cancelled = host.locator('.transfer-card').filter({ hasText: 'cancel-and-retry.bin' }).first();
     await cancelled.getByRole('button', { name: 'Cancel', exact: true }).click();
     await cancelled.locator('.status-cancelled').waitFor();
@@ -172,8 +183,8 @@ try {
     await guest.getByRole('dialog').getByRole('button', { name: 'Confirm', exact: true }).click();
     await view(guest, 'Received files');
     assert.ok(await guest.locator('.received-browser .file-row').count() >= 6);
-    await guest.getByRole('button', { name: 'Delete empty.txt', exact: true }).click();
-    await guest.getByRole('dialog').getByRole('button', { name: 'Confirm', exact: true }).click();
+    await choose(guest, 'empty.txt', 'Delete');
+    await guest.getByRole('dialog', { name: 'Delete files' }).getByRole('button', { name: 'Delete', exact: true }).click();
     await guest.getByRole('button', { name: 'Download empty.txt', exact: true }).waitFor({ state: 'detached' });
     console.log('PASS: history export, history clearing and independent file deletion');
 
@@ -197,7 +208,7 @@ try {
     await view(mobile, 'Send files');
     await mobile.locator('#file-picker').setInputFiles({ name: 'mobile-photo.jpg', mimeType: 'image/jpeg', buffer: Buffer.from('photo') });
     assert.equal(await mobile.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true);
-    assert.ok(await mobile.getByRole('button', { name: 'Send 1 selected file', exact: true }).isDisabled());
+    assert.ok(await mobile.getByRole('button', { name: 'Send 1 file', exact: true }).isDisabled());
     await mobile.getByRole('button', { name: 'Ask Pip', exact: true }).click();
     await mobile.getByLabel('Ask the helper', { exact: true }).fill('How do I receive files?');
     await mobile.getByRole('button', { name: 'Ask helper', exact: true }).click();

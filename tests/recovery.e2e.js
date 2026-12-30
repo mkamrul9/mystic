@@ -21,7 +21,7 @@ try {
  await sender.getByRole('button',{name:'New empty folder',exact:true}).click();
  await sender.getByRole('dialog').getByLabel('Folder path',{exact:true}).fill('Project/empty'); await sender.getByRole('dialog').getByRole('button',{name:'Add folder',exact:true}).click();
  await sender.locator('#file-picker').setInputFiles({name:'notes.txt',mimeType:'text/plain',buffer:Buffer.from('my private notes')});
- await sender.getByRole('button',{name:'Send 2 selected files',exact:true}).click();
+ await sender.getByRole('button',{name:'Send 2 files',exact:true}).click();
  await receiver.waitForFunction(async () => { const {default:DB} = await import('/DB/DBManager.js'); const request = indexedDB.open('GhostLinkVault'); return await new Promise(resolve => { request.onsuccess = () => { const db=request.result, read=db.transaction('metadata').objectStore('metadata').getAll(); read.onsuccess=()=>{resolve(read.result.filter(item=>item.complete).length===2);db.close();}; }; }); });
  await view(receiver,'Received files'); await receiver.getByRole('checkbox',{name:'Select folder Project/empty',exact:true}).waitFor();
  await view(receiver,'Settings'); await receiver.getByRole('button',{name:'Protect files',exact:true}).click();

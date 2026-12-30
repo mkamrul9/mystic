@@ -32,7 +32,7 @@ try {
         const pet = page.getByRole('button', { name: 'Ask Pip', exact: true });
         await inside(page, pet);
         const nav = page.locator('.nav-list');
-        const buttons = await nav.locator('button').all();
+        const buttons = await nav.locator('button:visible').all();
         for (let index = 0; index < buttons.length - 1; index++) {
             const a = await buttons[index].boundingBox(), b = await buttons[index + 1].boundingBox();
             assert.ok(a.x + a.width <= b.x + 1 || a.y + a.height <= b.y + 1, 'Navigation buttons overlap');
@@ -64,7 +64,7 @@ try {
         await move.getByLabel('Folder name', { exact: true }).fill('Holiday/Nested folder/One more folder');
         await move.getByRole('button', { name: 'Move files', exact: true }).tap();
         await noOverflow(page);
-        const send = page.getByRole('button', { name: 'Send 2 selected files', exact: true });
+        const send = page.getByRole('button', { name: 'Send 2 files', exact: true });
         await send.scrollIntoViewIfNeeded(); await inside(page, send);
         const petBox = await pet.boundingBox(), sendBox = await send.boundingBox();
         assert.ok(!petBox || !sendBox || petBox.y + petBox.height <= sendBox.y || sendBox.y + sendBox.height <= petBox.y || petBox.x + petBox.width <= sendBox.x || sendBox.x + sendBox.width <= petBox.x, 'Pip overlaps Send');
@@ -93,7 +93,10 @@ try {
         const messages = page.getByRole('dialog', { name: 'Messages', exact: true });
         await inside(page, messages); await inside(page, messages.locator('form'));
         await page.getByRole('button', { name: 'Close messages' }).tap();
-        await nav.getByRole('button', { name: 'Help', exact: true }).tap();
+        // Phones have five tabs; Help is one tap inside Pip.
+        if (width <= 760) { await pet.tap(); await helper.getByRole('button', { name: 'All help topics' }).tap(); await helper.waitFor({ state: 'detached' }); }
+        else await nav.getByRole('button', { name: 'Help', exact: true }).tap();
+        await page.getByRole('heading', { name: 'Help', exact: true }).waitFor();
         await page.locator('[data-tour="send"]').tap();
         const tutorial = page.getByRole('dialog', { name: 'Mystic tutorial' });
         await inside(page, tutorial);

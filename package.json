@@ -20,6 +20,7 @@
     "docs:screenshots": "node scripts/readme-screenshots.mjs",
     "check:deployment": "node scripts/deployment-check.mjs",
     "build:pwa": "node scripts/build-pwa.mjs",
+    "build:brand": "node scripts/build-brand.mjs && node scripts/app-icons.mjs",
     "test:messages": "node tests/messages.e2e.js",
     "test:pwa": "node tests/pwa.e2e.js",
     "test:features": "node tests/features.e2e.js"

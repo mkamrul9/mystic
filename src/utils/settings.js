@@ -8,9 +8,10 @@ export function loadSettings() {
             username: localStorage.getItem('mystic_username') || localStorage.getItem('ghostlink_username') || deviceName(),
             signalUrl: localStorage.getItem('mystic_signalUrl') || defaultSignalUrl(),
             askFirst: localStorage.getItem('mystic_ask_first') === 'on',
-            alerts: localStorage.getItem('mystic_alerts') === 'on'
+            alerts: localStorage.getItem('mystic_alerts') === 'on',
+            theme: globalThis.mysticThemeChoice || 'auto'
         };
-    } catch { return { username: deviceName(), signalUrl: defaultSignalUrl(), askFirst: false, alerts: false }; }
+    } catch { return { username: deviceName(), signalUrl: defaultSignalUrl(), askFirst: false, alerts: false, theme: globalThis.mysticThemeChoice || 'auto' }; }
 }
 export function validateSignalUrl(value) {
     const url = new URL(value);

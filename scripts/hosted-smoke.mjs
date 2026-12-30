@@ -15,7 +15,7 @@ try{
  await laptop.getByRole('button',{name:'Create a room',exact:true}).click();await laptop.locator('.status-waiting').waitFor();await phone.goto(laptop.url());
  await Promise.all([laptop.locator('.status-connected').waitFor(),phone.locator('.status-connected').waitFor()]);
  for(const [sender,receiver,name,bytes]of [[laptop,phone,'Mystic-demo.txt',Buffer.from('Mystic hosted transfer: laptop to phone.\n')],[phone,laptop,'Mystic-reply.bin',Buffer.alloc(128*1024+7,73)]]){
-  await view(sender,'Send files');await sender.locator('#file-picker').setInputFiles({name,mimeType:'application/octet-stream',buffer:bytes});await sender.getByRole('button',{name:'Send 1 selected file',exact:true}).click();
+  await view(sender,'Send files');await sender.locator('#file-picker').setInputFiles({name,mimeType:'application/octet-stream',buffer:bytes});await sender.getByRole('button',{name:'Send 1 file',exact:true}).click();
   await view(receiver,'Received files');const button=receiver.getByRole('button',{name:`Download ${name}`,exact:true});await button.waitFor();
   const [download]=await Promise.all([receiver.waitForEvent('download'),button.click()]);assert.equal(hash(await readFile(await download.path())),hash(bytes));
  }

@@ -1,6 +1,6 @@
 # Mystic
 
-<p align="center"><img src="docs/images/mystic-banner.svg" alt="Mystic: send complete folders. Private, resumable, verified." width="100%"></p>
+<p align="center"><img src="docs/images/mystic-banner.svg" alt="Mystic. Files, hand to hand. Private, resumable, verified." width="100%"></p>
 
 <p align="center">
   <a href="https://github.com/mkamrul9/mystic/actions/workflows/ci.yml"><img src="https://github.com/mkamrul9/mystic/actions/workflows/ci.yml/badge.svg" alt="Continuous integration"></a>
@@ -9,11 +9,11 @@
   <a href="CONTRIBUTING.md"><img src="https://img.shields.io/badge/contributions-welcome-ff9b59.svg" alt="Contributions welcome"></a>
 </p>
 
-<p align="center"><strong>Private folder sharing, with a way back when a transfer stops.</strong><br>Open a room, choose recipients, and send. No account or phone number required.</p>
+<p align="center"><strong>Files, hand to hand.</strong><br>Send files, folders and messages straight from one device to another. Scan a code, pick your files, send. No account or phone number.</p>
 
 <p align="center"><a href="#features">Features</a> &middot; <a href="#quick-start">Quick start</a> &middot; <a href="#self-hosting">Self-hosting</a> &middot; <a href="CONTRIBUTING.md">Contribute</a> &middot; <a href="SECURITY.md">Security</a></p>
 
-![Mystic desktop workspace with a complete project folder ready to send](docs/images/mystic-desktop.png)
+![Mystic on a computer, connected to a phone, with a project folder ready to send](docs/images/mystic-desktop.png)
 
 **Use Mystic:** [mystic-hgyb.onrender.com](https://mystic-hgyb.onrender.com) · [Install and messaging guide](docs/pwa-and-messages.md). The free host can take about a minute to wake after inactivity.
 
@@ -34,7 +34,8 @@
 - **Installable PWA.** Add Mystic to your home screen or desktop. Reopen saved files, local room history, and help offline. Transfers and live chat still need both devices connected.
 - **Useful local tools.** Search, sort, rename, move, bulk selection, private room messages, encrypted portable backups, and separate history clearing.
 - **Help without a subscription.** Pip, the courier-bird helper, explains the app and prepares commands such as `send report.pdf`. You review the files before sending. It runs locally without an AI service or API key.
-- **A responsive workspace.** Phone, tablet, desktop, keyboard navigation, reduced motion, and touch-friendly controls.
+- **One clear next step.** Mystic shows a QR code to connect, then a place to add files, then Send. Less common options sit behind the three dots or in Settings.
+- **Light and dark.** Mystic follows your device, or you choose in Settings. It works on phones, tablets and computers, with a keyboard, and with reduced motion.
 
 <details>
 <summary>See the mobile workspace</summary>
@@ -68,10 +69,10 @@ For development, use `npm run dev`. There is no frontend build step for normal o
 
 ### Send your first folder
 
-1. Create a room and share its invite with the receiving devices.
-2. On the sender, check the recipients in **Send to**.
-3. Add files or a folder, then choose **Send**.
-4. On the receiver, open **Received files** and download what you need.
+1. Choose **Create a room**. Scan the QR code with the other device, or send someone the invite link.
+2. When the label at the top turns green, choose **Add files** or **Add folder**.
+3. Check who is ticked in **Send to**, then press **Send**.
+4. On the other device, open **Received files** and choose **Download all**.
 
 For durable local storage, choose **Settings > Choose local folder** before receiving, and keep its passphrase. A local library is encrypted; use Mystic to open or export it. Existing browser files stay in browser storage when you switch locations. See the [local library guide](docs/local-library.md).
 
@@ -126,7 +127,7 @@ npm run verify
 
 Verification includes protocol/storage tests, two-device sharing, encrypted backup recovery, local-folder recovery, four-device rooms, 750-file staging, a real 280 MiB transfer and streaming exports, six responsive layouts, and QR, approval, preview and sharing flows. These are automated tests, not a claim of physical iOS/Android or hosted production-capacity testing. `npm run test:load` measures local signaling only.
 
-Browser artifacts stay in ignored `test-results/`. Run `npm run docs:screenshots` to regenerate the sample screenshots. After changing any `src/` files, run `npm run build:pwa` and commit the generated cache manifest. CI checks that it matches. After changing the hash dependency, run `npm run build:crypto` and commit the generated bundle and license.
+Browser artifacts stay in ignored `test-results/`. Run `npm run docs:screenshots` to regenerate the sample screenshots. The logo, lettering and app icons are drawn from `src/utils/Brand.js`; run `npm run build:brand` after changing it. After changing any `src/` files, run `npm run build:pwa` and commit the generated cache manifest. CI checks that it matches. After changing the hash dependency, run `npm run build:crypto` and commit the generated bundle and license.
 
 ## Direction
 

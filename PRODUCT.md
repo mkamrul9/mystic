@@ -20,7 +20,20 @@ File sharing itself is established. WhatsApp supports documents up to 2 GB ([off
 
 Direct browser sharing is also established: [PairDrop](https://github.com/schlagmichdoch/PairDrop) and [FilePizza](https://github.com/kern/filepizza) already provide it. We should not claim to have invented it, offer unlimited transfers on every device, or say no competitor has these features. PairDrop already offers persistent pairing, rooms, relay support and operating-system sharing integrations. Mystic's QR invites, receive approval and Android share menu are expected basics, not what sets it apart. Mystic's proposed differentiator is the combined folder workflow, durable resume, byte verification, local protection, a recoverable encrypted external-folder library and simple recipient controls. Adoption needs testing with real users; a feature list does not prove demand.
 
-Suggested concise product line: **Send complete folders privately. Resume where you left off.**
+## Name, logo and voice
+
+**Tagline:** Files, hand to hand. **Supporting line:** Private. Resumable. Verified.
+
+**Logo.** The letter m is two arches, one per person, standing side by side. The spark above is the file passing between them, and it returns as the dot of the i in the word. Both are drawn in `src/utils/Brand.js`; run `npm run build:brand` to redraw every logo file from it. Keep the mark on its orange square, keep the word lowercase, and leave clear space around both. On the Send page orange marks only the next step. Green means connected or done.
+
+**Writing style.** Write the way you would explain it to a friend sitting next to you.
+
+- Say what to do, then why, in short sentences: "Keep it open while files are moving."
+- Name things by what people see: "your other device", "the three dots", "the green label". Keep words such as peer, vault, chunk and checksum out of buttons and messages. Help may explain one when it matters.
+- Buttons are verbs: Create a room, Add files, Send 3 files, Download all.
+- When something goes wrong, say what to try next. Do not blame the person or the browser.
+- Be exact about privacy and limits. Never promise more than the app does.
+- Pip is friendly and brief. No exclamation marks on errors, no jokes about lost files.
 
 ## Boundaries that follow from keeping files off servers
 
