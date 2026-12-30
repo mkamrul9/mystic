@@ -102,18 +102,24 @@ try {
     console.log('PASS: image and text previews, inert HTML, damaged and unsupported files');
 
     // Live progress must not replace the button someone is about to press.
+    // The receiver answers slowly here, so the first file outlasts the checks on a fast computer too.
+    await bob.evaluate(() => {
+        const send = window.__send = RTCDataChannel.prototype.send;
+        RTCDataChannel.prototype.send = function (data) { if (typeof data !== 'string') return send.call(this, data); setTimeout(() => { if (this.readyState === 'open') send.call(this, data); }, 250); };
+    });
     await view(alice, 'Send files'); const body = Buffer.alloc(6 * 1024 * 1024, 7);
     await alice.locator('#file-picker').setInputFiles([1, 2, 3].map(index => ({ name: `large-${index}.bin`, mimeType: 'application/octet-stream', buffer: body })));
     await alice.getByRole('button', { name: 'Send 3 selected files', exact: true }).click();
     await alice.locator('.status-sending').waitFor(); await alice.waitForFunction(() => Number.parseInt(document.querySelector('.queue-summary [data-summary-percent]').textContent) >= 3);
     const stable = await alice.evaluate(async () => {
-        const button = document.querySelector('[data-queue="cancel"]'), before = document.querySelector('[data-summary-detail]').textContent; button.focus();
-        await new Promise(resolve => setTimeout(resolve, 900));
-        return { heading: document.querySelector('[data-summary-title]').textContent, same: button.isConnected && document.activeElement === button, moved: before !== document.querySelector('[data-summary-detail]').textContent, title: document.title };
+        const button = document.querySelector('[data-queue="cancel"]'), detail = () => document.querySelector('[data-summary-detail]').textContent, before = detail(), end = performance.now() + 15000; button.focus();
+        while (detail() === before && performance.now() < end) await new Promise(resolve => setTimeout(resolve, 20));
+        return { heading: document.querySelector('[data-summary-title]').textContent, same: button.isConnected && document.activeElement === button, moved: before !== detail(), title: document.title };
     });
     assert.deepEqual([stable.same, stable.moved], [true, true]); assert.match(stable.heading, /of 3 files done$/, 'A new send has its own total'); assert.match(stable.title, /^\d+% - Mystic$/); await shot(alice, 'progress-desktop');
     await alice.getByRole('button', { name: 'Cancel all', exact: true }).click(); await alice.getByRole('button', { name: 'Stop all', exact: true }).click();
     await alice.waitForFunction(() => !document.querySelector('.status-sending, .status-queued')); assert.equal(await alice.title(), 'Mystic - Files and messages');
+    await bob.evaluate(() => { RTCDataChannel.prototype.send = window.__send; });
     await alice.getByRole('button', { name: 'Clear finished', exact: true }).click(); await alice.getByText('No transfers yet.', { exact: true }).waitFor();
     await alice.reload(); await alice.locator('.status-connected').waitFor(); await view(alice, 'Transfers'); await alice.getByText('No transfers yet.', { exact: true }).waitFor();
     console.log('PASS: stable controls during progress, tab title, cancel all and lasting history clearing');
